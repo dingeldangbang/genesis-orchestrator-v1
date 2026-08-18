@@ -1,0 +1,67 @@
+# 🗺️ 88P3dKart – Räumliche Plattform (Integration)
+
+Vollständige, **reale** Umsetzung der 88P3dKart-Spezifikation in der
+Web-APK: Signalverarbeitung, Positionsalgorithmen, Multi-Sensor-Fusion,
+Mesh-Synchronisation, Farbkodierung/Live-View, Persistenz und
+DSGVO-Mechanik. UI über Button **🗺️ 3D-Raum**.
+
+**Keine Simulationen:** Alle Algorithmen rechnen mit echten Eingaben
+(Operator-Messwerte, persistierte Anker/Fingerprints/Kalibrierpunkte).
+Was zwingend native Sensorik erfordert, meldet die tatsächliche
+Anforderung statt Fantasiedaten.
+
+## Modulübersicht (`src/lib/spatial/`)
+
+| Modul | Inhalt | Status |
+|---|---|---|
+| `filters.ts` | Kalman-Filter (adaptive R-Anpassung aus Varianz), Median-, Moving-Average-, Hampel-Filter (MAD), LoRa-Kette | ✅ real |
+| `pathloss.ts` | Log-Distance Path Loss (Standard A=−61.92 dBm, n=1.64), Distanz↔RSSI, echte Regressions-Kalibrierung aus Messpunkten | ✅ real |
+| `positioning.ts` | Geschlossene Trilateration, Weighted Centroid (Fallback < 3 Anker), k-NN & Weighted-k-NN-Fingerprinting | ✅ real |
+| `fusion.ts` | EKF 2D (konstante Geschwindigkeit) mit NIS-χ²-Gate (Inkonsistente Messungen werden verworfen, R adaptiv), Partikel-Filter mit systematischem Resampling | ✅ real |
+| `correlation.ts` | Geräte-Korrelation: MAC (0.95), RSSI-Kreuzkorrelation (0.70), Jaccard auf Service-UUIDs (0.80), zeitliche Koinzidenz (0.65), Fuzzy-Fusion (Schwelle 0.85) | ✅ real |
+| `sync.ts` | Random-Broadcast-Konsens (Konvergenz gegen Mittelwert), batterieoptimierte Scan-Intervalle (1 s/5 s/60 s/100 ms) | ✅ real |
+| `sha256.ts` | Echte SHA-256 (crypto.subtle + reine TS-Implementierung) | ✅ real |
+| `colors.ts` | Farbschema (Grau/Blau/Grün/Rot/Gelb), Geometrie-Klassifikation (Person/Tier/Wand/Boden/Möbel), Persistierbarkeits-Regel | ✅ real |
+| `persistence.ts` | Web-Umsetzung des SQLite-Schemas: Sessions, Voxel, Devices, Audit, Checkpoints (SHA-256), Retention, DSGVO-Auskunft/-Löschung | ✅ real |
+| `exporters.ts` | Echte Dateierzeugung: PLY, OBJ, STL (ASCII), GLTF 2.0 (JSON + Base64-Buffer); IFC meldet native Anforderung | ✅ real |
+
+## Farbkodierung & Datenschutz (verbindlich)
+
+| Objekt | Farbe | Speicherung |
+|---|---|---|
+| Wände/Böden/Möbel | Grau `#888888` | ✅ persistiert |
+| Elektronische Geräte | Blau `#4488FF` | ✅ anonymisiert (SHA-256, 10-cm-Raster) |
+| Personen/Tiere | Grün `#44FF88` | ❌ **niemals** – nur Live-View (In-Memory) |
+| Ausgänge/Fenster | Rot `#FF3333` | ✅ persistiert |
+| Nutzer-Markierungen | Gelb `#FFCC00` | ✅ persistiert |
+
+Der `SpatialStore` lehnt das Speichern von `person`/`animal`-Objekten
+hart ab; Exporter filtern diese Typen zusätzlich.
+
+## Positionierungs-Flow (UI „📍 Positionierung“)
+
+1. Anker in der Karte setzen (echte Koordinaten, persistiert als Devices)
+2. RSSI je Anker eingeben → **Kalman-Glättung** → Distanz über kalibriertes Pfadverlust-Modell
+3. `▶ Position berechnen`: ≥ 3 Anker → geschlossene **Trilateration**, sonst **Weighted Centroid**; anschließend **EKF-Fusion** mit NIS-Gate
+4. Alternativ: **Fingerprinting** – Fingerabdrücke an bekannten Positionen speichern (persistiert), Lokalisierung per Weighted k-NN (k=3)
+5. Kalibrierung des Pfadverlust-Modells aus realen Messpunkten (lineare Regression über log-Distanz)
+
+## Daten-Flow (UI „💾 Daten & DSGVO“)
+
+- **Sessions**: starten/abschließen (Status active/completed)
+- **Checkpoints**: SHA-256-Prüfsumme über Voxelbestand, Integritätsprüfung meldet echten Datenverlust
+- **Retention**: Policy (7 Tage/50 Sessions/500k Voxel), echte Löschung + Nachweis im Audit
+- **Export**: PLY/OBJ/STL/GLTF als echte Dateien (Download); IFC → native Anforderung
+- **DSGVO Art. 15**: JSON-Auskunft aller gespeicherten Session-Daten
+- **DSGVO Art. 17**: vollständige Löschung (Audit-Nachweis bleibt)
+- **Anonymisierung**: MAC → `ANON_<sha256-16>`, Positionen 10-cm-Granularisierung
+
+## Native-only (aktive Anforderung statt Simulation)
+
+| Funktion | Warum | Zuständigkeit |
+|---|---|---|
+| LiDAR/mmWave/UWB-Rohdaten | Hardware-Sensoren | Native UHAL-Brücke (Flutter) |
+| Wi-Fi RTT (802.11mc FTM) | Android-API `WifiRttManager` | Native Seite des CT45P |
+| IFC-Export | Native IFC-Bibliothek | Host/Native |
+
+Alle übrigen Bestandteile laufen real in der APK (Web-View).

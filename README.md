@@ -47,6 +47,21 @@ Anforderung statt Simulationsdaten.
 
 ---
 
+## 🗺️ 88P3dKart – Räumliche Plattform (Live-View, Positionierung, DSGVO)
+
+Neu: Button **„🗺️ 3D-Raum“** im Header. Vollständige, reale Umsetzung der
+88P3dKart-Spezifikation — keine Simulationen:
+
+- **Signalverarbeitung:** Kalman-Filter (adaptive R-Anpassung), Median/Moving-Average, Hampel-Filter
+- **Positionierung:** Pfadverlust-Modell (kalibrierbar), geschlossene Trilateration, Weighted Centroid, k-NN-Fingerprinting (persistierte Datenbank)
+- **Fusion:** EKF 2D mit NIS-χ²-Gate + Partikel-Filter (systematisches Resampling)
+- **Korrelation & Sync:** Fuzzy-Fusion über MAC/RSSI/UUID/Zeit, Random-Broadcast-Konsens
+- **Farbkodierung:** Grau=Struktur · Blau=Geräte (anonymisiert) · Grün=Personen/Tiere (**nur Live-View, niemals gespeichert**) · Rot=Ausgänge · Gelb=Marker
+- **Persistenz:** Sessions, Voxel, Checkpoints (SHA-256), Retention, echte Exporter (PLY/OBJ/STL/GLTF), DSGVO-Auskunft (Art. 15) & -Löschung (Art. 17)
+- Details: [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md)
+
+---
+
 ## 📚 Ergänzende Dokumentation
 
 | Dokument | Inhalt |
@@ -59,6 +74,7 @@ Anforderung statt Simulationsdaten.
 | [`docs/i18n.md`](docs/i18n.md) | i18n-Gerüst (de/en) + Rollout-Anleitung für weitere Komponenten |
 | [`docs/enterprise-node-database.md`](docs/enterprise-node-database.md) | Getunnelt erreichbare Abfrageknotenpunkte (MCP, API, Web-Hook, Notebook, Inferenz) |
 | [`docs/uhal-agentdock-integration.md`](docs/uhal-agentdock-integration.md) | UHAL Automotive OS × AgentDock: Nodes, Tools, Workflows, Agenten, Flutter-Bridges |
+| [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md) | 88P3dKart: Kalman/Trilateration/EKF/Fingerprinting, Farbkodierung, Persistenz & DSGVO |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
 Die Web-App ist außerdem **offline-fähig** (Service Worker, App-Shell-Caching,

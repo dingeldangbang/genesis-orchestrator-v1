@@ -9,6 +9,7 @@ import RosettaPanel from './RosettaPanel';
 import NetworkSettings from './NetworkSettings';
 import AgentConsole from './AgentConsole';
 import UhalAgentDockPanel from './UhalAgentDockPanel';
+import SpatialPanel from './SpatialPanel';
 import { useSensors } from '../hooks/useSensors';
 import { loadBLEWasm, BLEWasmExports } from '../lib/bleWasm';
 
@@ -39,6 +40,7 @@ export default function NetworkDashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [uhalOpen, setUhalOpen] = useState(false);
+  const [spatialOpen, setSpatialOpen] = useState(false);
 
   useEffect(() => {
     loadBLEWasm().then(mod => {
@@ -105,6 +107,13 @@ export default function NetworkDashboard() {
             title="UHAL AgentDock öffnen (Werkstatt-Workflows, Hardware-/Netzwerk-Agenten)"
           >
             🚗 UHAL
+          </button>
+          <button
+            onClick={() => setSpatialOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-cyan-600 to-blue-700 text-white ring-1 ring-cyan-300/40 shadow-xl hover:brightness-110 transition"
+            title="88P3dKart – räumliche Ansicht (Live-View, Positionierung, DSGVO)"
+          >
+            🗺️ 3D-Raum
           </button>
           {(['ble','wifi','usb'] as const).map(m => (
             <button key={m} onClick={() => setMode(m)} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold shadow-xl shadow-inner transition ring-1 ring-white/10 ${mode===m ? 'bg-gradient-to-br from-cyan-600 to-blue-700 text-white ring-cyan-300/50' : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'}`}>
@@ -280,6 +289,7 @@ export default function NetworkDashboard() {
 
       {agentOpen && <AgentConsole role="admin" onClose={() => setAgentOpen(false)} />}
       {uhalOpen && <UhalAgentDockPanel onClose={() => setUhalOpen(false)} />}
+      {spatialOpen && <SpatialPanel onClose={() => setSpatialOpen(false)} />}
     </div>
   );
 }
