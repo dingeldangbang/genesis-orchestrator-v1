@@ -8,6 +8,7 @@ import ReplayEditor from './ReplayEditor';
 import RosettaPanel from './RosettaPanel';
 import NetworkSettings from './NetworkSettings';
 import AgentConsole from './AgentConsole';
+import UhalAgentDockPanel from './UhalAgentDockPanel';
 import { useSensors } from '../hooks/useSensors';
 import { loadBLEWasm, BLEWasmExports } from '../lib/bleWasm';
 
@@ -37,6 +38,7 @@ export default function NetworkDashboard() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [uhalOpen, setUhalOpen] = useState(false);
 
   useEffect(() => {
     loadBLEWasm().then(mod => {
@@ -96,6 +98,13 @@ export default function NetworkDashboard() {
             title="Chat-zentrierte Agenten-Steuerung öffnen"
           >
             🤖 Agent
+          </button>
+          <button
+            onClick={() => setUhalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-emerald-600 to-teal-700 text-white ring-1 ring-emerald-300/40 shadow-xl hover:brightness-110 transition"
+            title="UHAL AgentDock öffnen (Werkstatt-Workflows, Hardware-/Netzwerk-Agenten)"
+          >
+            🚗 UHAL
           </button>
           {(['ble','wifi','usb'] as const).map(m => (
             <button key={m} onClick={() => setMode(m)} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold shadow-xl shadow-inner transition ring-1 ring-white/10 ${mode===m ? 'bg-gradient-to-br from-cyan-600 to-blue-700 text-white ring-cyan-300/50' : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'}`}>
@@ -270,6 +279,7 @@ export default function NetworkDashboard() {
       </footer>
 
       {agentOpen && <AgentConsole role="admin" onClose={() => setAgentOpen(false)} />}
+      {uhalOpen && <UhalAgentDockPanel onClose={() => setUhalOpen(false)} />}
     </div>
   );
 }

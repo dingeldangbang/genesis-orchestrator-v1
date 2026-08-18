@@ -22,6 +22,27 @@ Die App enthält jetzt eine chat-zentrierte Agenten-Steuerung:
 
 ---
 
+## 🚗 UHAL Automotive OS × AgentDock (E-Mobility Werkstatt)
+
+Neu: vollständige AgentDock-Integration für UHAL Automotive OS
+(Honeywell CT45P-X0N, Android 11) — **Button „🚗 UHAL“** im Header.
+
+- **AgentDock Core (TypeScript):** Node-basierte Architektur mit UHAL
+  Hardware-/Diagnose-/Workshop-Nodes, Tools (BMS, CAN, BLE, USB, WiFi,
+  ADB, mDNS), Workflow-Engine (Batterie-Diagnose, HV-Sicherheitscheck,
+  Factory Reset mit Hardware-Token, Kalibrierung), Session-Management
+  und Evaluations-Framework — in `src/lib/agentdock/`.
+- **Werkstatt-UI:** Fahrzeug-/Workflow-Auswahl, Ausführung mit
+  Status & JSON-Ergebnis + Qualitäts-Evaluierung, Hardware-/Netzwerk-Quick-Checks
+  (`src/components/UhalAgentDockPanel.tsx`).
+- **Flutter-Referenz für die UHAL-App:** MethodChannel-Bridges
+  (`com.uhal.agentdock`, `com.uhal.hardware`), Riverpod-Provider, UI in
+  [`integrations/uhal-flutter/`](integrations/uhal-flutter/README.md) —
+  gleicher API-Vertrag wie die Web-APK.
+- Details: [`docs/uhal-agentdock-integration.md`](docs/uhal-agentdock-integration.md)
+
+---
+
 ## 📚 Ergänzende Dokumentation
 
 | Dokument | Inhalt |
@@ -33,6 +54,7 @@ Die App enthält jetzt eine chat-zentrierte Agenten-Steuerung:
 | [`docs/monitoring.md`](docs/monitoring.md) | Mitgelieferter Monitoring-Stack: Prometheus, Loki, Grafana-Dashboard, Slack-Alerting |
 | [`docs/i18n.md`](docs/i18n.md) | i18n-Gerüst (de/en) + Rollout-Anleitung für weitere Komponenten |
 | [`docs/enterprise-node-database.md`](docs/enterprise-node-database.md) | Getunnelt erreichbare Abfrageknotenpunkte (MCP, API, Web-Hook, Notebook, Inferenz) |
+| [`docs/uhal-agentdock-integration.md`](docs/uhal-agentdock-integration.md) | UHAL Automotive OS × AgentDock: Nodes, Tools, Workflows, Agenten, Flutter-Bridges |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
 Die Web-App ist außerdem **offline-fähig** (Service Worker, App-Shell-Caching,
