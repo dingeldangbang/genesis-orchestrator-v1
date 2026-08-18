@@ -62,7 +62,13 @@ export class Workflow {
     let success = true;
 
     for (const step of this.steps) {
-      const input = { ...(step.params ?? {}), ...context.parameters };
+      // Echte Datenkette: vorherige Schritt-Ergebnisse werden mitgegeben,
+      // damit Tools mit realen Werten weiterarbeiten können.
+      const input = {
+        ...(step.params ?? {}),
+        ...context.parameters,
+        results: { ...results },
+      };
       const res = await registry.execute(step.tool, input);
       results[step.id] = {
         name: step.name,

@@ -26,11 +26,15 @@ Die App enthält jetzt eine chat-zentrierte Agenten-Steuerung:
 
 Neu: vollständige AgentDock-Integration für UHAL Automotive OS
 (Honeywell CT45P-X0N, Android 11) — **Button „🚗 UHAL“** im Header.
+**Stand: ohne Mock/Demo/Simulation** — alle Funktionen aktiv, mit echten
+Plattform-APIs (Web Bluetooth, WebUSB, Netzwerk, Storage) und echter
+Persistenz; nur native Hardware (CAN/ADB/mDNS/HV) meldet die reale
+Anforderung statt Simulationsdaten.
 
 - **AgentDock Core (TypeScript):** Node-basierte Architektur mit UHAL
   Hardware-/Diagnose-/Workshop-Nodes, Tools (BMS, CAN, BLE, USB, WiFi,
   ADB, mDNS), Workflow-Engine (Batterie-Diagnose, HV-Sicherheitscheck,
-  Factory Reset mit Hardware-Token, Kalibrierung), Session-Management
+  Factory Reset mit echtem Token-Store, Kalibrierung), Session-Management
   und Evaluations-Framework — in `src/lib/agentdock/`.
 - **Werkstatt-UI:** Fahrzeug-/Workflow-Auswahl, Ausführung mit
   Status & JSON-Ergebnis + Qualitäts-Evaluierung, Hardware-/Netzwerk-Quick-Checks

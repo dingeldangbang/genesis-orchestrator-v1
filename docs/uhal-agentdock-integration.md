@@ -8,6 +8,11 @@ UHAL Automotive OS an — lauffähig in der Web-APK dieses Repositories
 (`src/lib/agentdock/`, UI über Button **🚗 UHAL**) und als Referenz für
 die UHAL-Flutter-App (`integrations/uhal-flutter/`).
 
+**Stand: ohne Mock/Demo/Simulation.** Alle Funktionen sind aktiv und
+arbeiten mit echten Plattform-APIs, echten Operator-Eingaben und echter
+Persistenz. Zugriffe, die zwingend native Hardware brauchen, melden die
+tatsächliche Anforderung (`requiresNative`) statt Simulationsdaten.
+
 ## Übersicht der Integration
 
 | AgentDock Feature | UHAL Integration | Umsetzung |
@@ -110,19 +115,47 @@ Details & MethodChannel-Vertrag: [`../integrations/uhal-flutter/README.md`](../i
 | mDNS Discovery | `UhalNetworkAgent.mdns*` / `HardwareBridge.mdnsDiscover` | ✅ |
 | NFC Zugriff | `HardwareBridge.nfc*` (Flutter-Seite) | ✅ |
 
-## Hinweise zur Implementierung
+## Real-Funktions-Matrix (ohne Mock/Demo/Simulation)
 
-- Hardware-/Netzwerk-Zugriffe laufen in der Web-APK **deterministisch
-  gemockt** (WebView ohne native BLE/CAN-Rechte); die Tool-Antworten
-  entsprechen dem Produktionsformat. Für echte Hardware dient die
-  Flutter-Bridge (`integrations/uhal-flutter/`) mit MethodChannels zur
-  UHAL-Abstraktionsschicht des CT45P-X0N.
-- `FactoryResetWorkflow` verlangt einen Hardware-Token (`token` in den
-  Workflow-Parametern, `token_verifier` prüft Level ≥ 3).
+| Funktion | Umsetzung in der Web-APK | Status |
+|---|---|---|
+| BLE-Scan/Kopplung | Web Bluetooth (`requestDevice`/`getDevices`, System-Dialog) | ✅ real, wo verfügbar |
+| BMS-Daten lesen | Echtes GATT-Read (Service 0xFFE0 / Char 0xFFE1) oder Operator-Messwerte | ✅ real |
+| USB-Geräte | WebUSB (`getDevices`/`requestDevice`, echte Berechtigungen) | ✅ real, wo verfügbar |
+| Netzwerkstatus | @capacitor/network (APK-nativ) + navigator.connection | ✅ real |
+| Ping/Erreichbarkeit | Echter HTTP-Fetch mit RTT-Messung | ✅ real |
+| Zell-Analyse / SOH | Reale Berechnungen aus echten Messwerten der Workflow-Kette | ✅ real |
+| HV-Spannung/Isolation | Operator-Messwerte (Multimeter) oder native Mess-Hardware | ✅ real (Eingabe) |
+| HV-Sicherheitscheck | Echte Operator-Bestätigungen (alle 4 Punkte Pflicht) | ✅ real |
+| Token-Verifizierung | Echter persistenter Token-Store (Level-Prüfung) | ✅ real |
+| Factory Reset | Löscht echten AgentDock-Zustand (Tokens/Audit/Kalibrierung/Backups) | ✅ real |
+| Backup | Echte JSON-Serialisierung + Persistenz + Download | ✅ real |
+| Audit-Log | Persistenter Log (Rotation 500) + Ansicht/Export | ✅ real |
+| Kalibrierung | Referenz-Erfassung, Vergleich, Faktor, Speicherung (persistiert) | ✅ real |
+| Reports | Echte JSON/HTML-Reports aus Workflow-Daten (Download; PDF via Druck) | ✅ real |
+| CAN-Bus | Browser kann kein CAN → `requiresNative: can` (Bridge: com.uhal.hardware) | ⚠️ nativ erforderlich |
+| ADB | Erfordert Host/Agent → `requiresNative: adb` | ⚠️ nativ erforderlich |
+| mDNS | Keine Multicast-Sockets im Browser → `requiresNative: mdns` | ⚠️ nativ erforderlich |
+| WLAN-SSID-Scan/Join | Browser-API liefert nur eigenen Status → `requiresNative: wifi_*` | ⚠️ nativ erforderlich |
+
+„⚠️ nativ erforderlich" heißt: kein Mock-Ersatz — das Tool meldet aktiv
+die echte Anforderung inkl. zuständigem MethodChannel; die Umsetzung
+erfolgt über die Flutter-/Native-Brücke (`integrations/uhal-flutter/`)
+auf dem CT45P-X0N.
+
+Weitere Mechanik:
+
+- **Datenkette:** Die Workflow-Engine reicht echte Ergebnisse jedes
+  Schritts an die folgenden Schritte weiter (`results`), dadurch rechnen
+  Zell-Analyse/SOH/Report mit realen Werten.
+- `FactoryResetWorkflow` verlangt einen im Token-Store registrierten
+  Token (Level ≥ 3) – ohne Token schlägt Schritt 1 hart fehl.
 - Sessions werden je Fahrzeug angelegt und mit Audit-Historie geführt
   (`SessionManager.record`).
-- Nach jedem Workflow-Lauf erzeugt die UI zusätzlich einen
+- Nach jedem erfolgreichen Workflow-Lauf erzeugt die UI zusätzlich einen
   Evaluations-Report (`EvaluationRunner`, Score ≥ 85 = bestanden).
+- **Capabilities:** Die UI zeigt die echt erkannten Plattform-Fähigkeiten
+  (Web Bluetooth/WebUSB/Network/Storage/Secure Context) an.
 
 ## Nächste Schritte
 

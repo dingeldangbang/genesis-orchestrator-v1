@@ -1,13 +1,25 @@
 // ============================================================
 // File: agentdock-core/src/tools/UhalHardwareTools.ts
 // Beschreibung: UHAL Hardware Tools für AgentDock
+// Stand: ohne Mock/Demo – echte Web-Bluetooth-/WebUSB-Zugriffe,
+//        echte Netzwerk-Daten; native-only-Zugriffe melden die
+//        tatsächliche Anforderung (requiresNative).
 // ============================================================
 
 import { Tool } from '../core/Tool';
 import { ToolConfig, ToolResult } from '../core/types';
+import { nativeRequirement } from '../platform/capabilities';
+import {
+  bleAvailability,
+  bleGrantedDevices,
+  bleRequestDevice,
+  bleSupported,
+} from '../platform/ble';
+import { realNetworkStatus } from '../platform/network';
+import { usbListDevices, usbRequestDevice, usbSupported } from '../platform/usb';
 
 // ============================================================
-// BLE SCAN TOOL
+// BLE SCAN TOOL (echter Scan/Kopplung über Web Bluetooth)
 // ============================================================
 
 export class BleScanTool extends Tool {
@@ -15,35 +27,48 @@ export class BleScanTool extends Tool {
     super({
       ...config,
       name: 'ble_scan',
-      description: 'Scannt nach BLE-Geräten',
+      description: 'Scannt/koppelt BLE-Geräte über Web Bluetooth (real)',
     });
   }
 
-   
-  async execute(_input: any): Promise<ToolResult> {
-    // In Produktion: FlutterBluePlus Scan
-    const devices = [
-      {
-        address: 'AA:BB:CC:DD:EE:01',
-        name: 'uHAL-BMS-001',
-        rssi: -45,
-        services: ['0000ffe0-0000-1000-8000-00805f9b34fb'],
-        manufacturerData: { 0x0059: [0x01, 0x02, 0x03] },
-      },
-      {
-        address: 'AA:BB:CC:DD:EE:02',
-        name: 'uHAL-Controller-002',
-        rssi: -52,
-        services: ['0000180f-0000-1000-8000-00805f9b34fb'],
-        manufacturerData: { 0x0059: [0x04, 0x05, 0x06] },
-      },
-    ];
+  async execute(input: any): Promise<ToolResult> {
+    if (!bleSupported()) {
+      return {
+        success: false,
+        error:
+          'Web Bluetooth ist in dieser Laufzeit nicht verfügbar. BLE-Zugriff erfordert die native UHAL-Brücke (com.uhal.hardware: bleScan).',
+        data: { requiresNative: 'ble' },
+      };
+    }
+
+    const available = await bleAvailability();
+    const granted = await bleGrantedDevices();
+
+    // Interaktiver Scan (System-Dialog) nur auf ausdrücklichen Wunsch –
+    // wird von der UI per Benutzer-Geste ausgelöst.
+    if (input?.interactive === true) {
+      try {
+        const picked = await bleRequestDevice();
+        const after = await bleGrantedDevices();
+        return {
+          success: true,
+          data: { devices: after, picked, available, timestamp: Date.now() },
+        };
+      } catch (e) {
+        return { success: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    }
 
     return {
       success: true,
       data: {
-        devices,
-        count: devices.length,
+        devices: granted,
+        count: granted.length,
+        available,
+        hint:
+          granted.length === 0
+            ? 'Noch keine Geräte gekoppelt – „BLE-Scan (interaktiv)“ öffnet den System-Dialog.'
+            : undefined,
         timestamp: Date.now(),
       },
     };
@@ -51,7 +76,7 @@ export class BleScanTool extends Tool {
 }
 
 // ============================================================
-// USB LIST TOOL
+// USB LIST TOOL (echte WebUSB-Geräte)
 // ============================================================
 
 export class UsbListTool extends Tool {
@@ -59,43 +84,45 @@ export class UsbListTool extends Tool {
     super({
       ...config,
       name: 'usb_list',
-      description: 'Listet USB-Geräte auf',
+      description: 'Listet berechtigte USB-Geräte über WebUSB (real)',
     });
   }
 
-   
-  async execute(_input: any): Promise<ToolResult> {
-    // In Produktion: USB-Geräte auflisten
-    const devices = [
-      {
-        deviceId: '/dev/ttyUSB0',
-        vendorId: 0x0403,
-        productId: 0x6001,
-        productName: 'FTDI USB-Serial',
-        manufacturer: 'FTDI',
-      },
-      {
-        deviceId: '/dev/ttyACM0',
-        vendorId: 0x2e8a,
-        productId: 0x0005,
-        productName: 'Raspberry Pi Pico',
-        manufacturer: 'Raspberry Pi',
-      },
-    ];
+  async execute(input: any): Promise<ToolResult> {
+    if (!usbSupported()) {
+      return {
+        success: false,
+        error:
+          'WebUSB ist in dieser Laufzeit nicht verfügbar. USB-Zugriff erfordert die native UHAL-Brücke (com.uhal.hardware: usbList).',
+        data: { requiresNative: 'usb' },
+      };
+    }
 
-    return {
-      success: true,
-      data: {
-        devices,
-        count: devices.length,
-        timestamp: Date.now(),
-      },
-    };
+    try {
+      if (input?.interactive === true) {
+        await usbRequestDevice();
+      }
+      const devices = await usbListDevices();
+      return {
+        success: true,
+        data: {
+          devices,
+          count: devices.length,
+          hint:
+            devices.length === 0
+              ? 'Keine USB-Geräte berechtigt – interaktive Kopplung öffnet den System-Dialog.'
+              : undefined,
+          timestamp: Date.now(),
+        },
+      };
+    } catch (e) {
+      return { success: false, error: e instanceof Error ? e.message : String(e) };
+    }
   }
 }
 
 // ============================================================
-// CAN READ TOOL
+// CAN READ TOOL (real: native Anforderung, keine Simulation)
 // ============================================================
 
 export class CanReadTool extends Tool {
@@ -103,32 +130,25 @@ export class CanReadTool extends Tool {
     super({
       ...config,
       name: 'can_read',
-      description: 'Liest CAN-Bus-Daten',
+      description: 'CAN-Bus lesen (nur über native UHAL-Brücke)',
     });
   }
 
-   
   async execute(input: any): Promise<ToolResult> {
-    const { interface: iface, pid } = input ?? {};
-
-    // In Produktion: CAN-Bus auslesen
-    const data = {
-      interface: iface || 'can0',
-      pid: pid || 0x0d,
-      value: 42,
-      unit: 'km/h',
-      timestamp: Date.now(),
-    };
-
     return {
-      success: true,
-      data,
+      success: false,
+      error: nativeRequirement('can'),
+      data: {
+        requiresNative: 'can',
+        requestedInterface: input?.interface ?? null,
+        requestedPid: input?.pid ?? null,
+      },
     };
   }
 }
 
 // ============================================================
-// WIFI SCAN TOOL
+// WIFI SCAN TOOL (echter Verbindungsstatus, keine erfundenen SSIDs)
 // ============================================================
 
 export class WifiScanTool extends Tool {
@@ -136,45 +156,29 @@ export class WifiScanTool extends Tool {
     super({
       ...config,
       name: 'wifi_scan',
-      description: 'Scannt WiFi-Netzwerke',
+      description: 'Echter Netzwerkstatus (Capacitor/Browser-APIs)',
     });
   }
 
-   
   async execute(_input: any): Promise<ToolResult> {
-    // In Produktion: WiFi-Scan durchführen
-    const networks = [
-      {
-        ssid: 'UHAL-Workshop',
-        bssid: 'AA:BB:CC:DD:EE:01',
-        rssi: -35,
-        frequency: 5180,
-        security: 'WPA2',
-        band: '5GHz',
-      },
-      {
-        ssid: 'UHAL-Guest',
-        bssid: 'AA:BB:CC:DD:EE:02',
-        rssi: -48,
-        frequency: 2412,
-        security: 'WPA2',
-        band: '2.4GHz',
-      },
-    ];
-
-    return {
-      success: true,
-      data: {
-        networks,
-        count: networks.length,
-        timestamp: Date.now(),
-      },
-    };
+    try {
+      const status = await realNetworkStatus();
+      return {
+        success: true,
+        data: {
+          status,
+          note: nativeRequirement('wifi_ssid_scan'),
+          timestamp: Date.now(),
+        },
+      };
+    } catch (e) {
+      return { success: false, error: e instanceof Error ? e.message : String(e) };
+    }
   }
 }
 
 // ============================================================
-// ADB COMMAND TOOL
+// ADB COMMAND TOOL (real: native Anforderung, keine Simulation)
 // ============================================================
 
 export class AdbCommandTool extends Tool {
@@ -182,31 +186,24 @@ export class AdbCommandTool extends Tool {
     super({
       ...config,
       name: 'adb_command',
-      description: 'Führt ADB-Befehle aus',
+      description: 'ADB-Befehle (nur über native UHAL-Brücke)',
     });
   }
 
-   
   async execute(input: any): Promise<ToolResult> {
-    const { command, args = [] } = input ?? {};
-
-    // In Produktion: ADB-Befehl ausführen
-    const result = {
-      command: `adb ${command} ${args.join(' ')}`,
-      output: 'ADB-Befehl ausgeführt (Mock)',
-      exitCode: 0,
-      timestamp: Date.now(),
-    };
-
     return {
-      success: true,
-      data: result,
+      success: false,
+      error: nativeRequirement('adb'),
+      data: {
+        requiresNative: 'adb',
+        requestedCommand: input?.command ?? null,
+      },
     };
   }
 }
 
 // ============================================================
-// MDNS DISCOVER TOOL
+// MDNS DISCOVER TOOL (real: native Anforderung, keine Simulation)
 // ============================================================
 
 export class MdnsDiscoverTool extends Tool {
@@ -214,41 +211,17 @@ export class MdnsDiscoverTool extends Tool {
     super({
       ...config,
       name: 'mdns_discover',
-      description: 'Entdeckt mDNS-Dienste',
+      description: 'mDNS-Dienst-Erkennung (nur über native UHAL-Brücke)',
     });
   }
 
-   
   async execute(input: any): Promise<ToolResult> {
-    const { serviceType = '_http._tcp.local.' } = input ?? {};
-
-    // In Produktion: mDNS-Service-Erkennung
-    const services = [
-      {
-        name: 'UHAL-API',
-        type: '_http._tcp.local.',
-        host: 'uhal-device.local',
-        port: 8080,
-        ip: '192.168.1.100',
-        txt: { version: '1.0.0' },
-      },
-      {
-        name: 'UHAL-WebUI',
-        type: '_http._tcp.local.',
-        host: 'uhal-webui.local',
-        port: 3000,
-        ip: '192.168.1.101',
-        txt: { version: '1.0.0' },
-      },
-    ];
-
     return {
-      success: true,
+      success: false,
+      error: nativeRequirement('mdns'),
       data: {
-        services,
-        count: services.length,
-        serviceType,
-        timestamp: Date.now(),
+        requiresNative: 'mdns',
+        requestedServiceType: input?.serviceType ?? '_http._tcp.local.',
       },
     };
   }

@@ -11,6 +11,8 @@ import { EvaluationReport, EvaluationRunner } from './core/EvaluationRunner';
 import { AgentSession, SessionManager } from './core/SessionManager';
 import { WorkflowRunResult } from './core/Workflow';
 import { NodeOutput, ToolResult, errorMessage, nowIso } from './core/types';
+import { PlatformCapabilities, detectCapabilities } from './platform/capabilities';
+import { auditLog, backupStore, calibrationStore, tokenStore } from './platform/storage';
 import { UhalHardwareNode, UhalDiagnoseNode, UhalWorkshopNode } from './nodes/UhalHardwareNode';
 import { ToolRegistry } from './tools/ToolRegistry';
 import { UhalWorkflowRegistry } from './workflows/UhalWorkflows';
@@ -137,7 +139,12 @@ export class AgentDock {
     if (!workflow) {
       return { success: false, error: `Unbekannter Workflow: ${params.workflowName}` };
     }
-    return workflow.run(this.toolRegistry, { parameters: params.parameters ?? {} });
+    // Echter Zustands-Snapshot für Backup-Schritte (backup_creator).
+    const merged = {
+      ...(params.parameters ?? {}),
+      _stateSnapshot: this.stateSnapshot(),
+    };
+    return workflow.run(this.toolRegistry, { parameters: merged });
   }
 
   // ─── Tools ──────────────────────────────────────────────────
@@ -176,6 +183,25 @@ export class AgentDock {
       tools: this.toolRegistry.list(),
       workflows: this.workflows.listWorkflows(),
       agents: [this.hardwareAgent.name, this.networkAgent.name],
+      openSessions: this.sessions.listSessions().filter((s) => !s.closedAt).length,
+      capabilities: this.capabilities(),
+      timestamp: nowIso(),
+    };
+  }
+
+  /** Echte Plattform-Fähigkeiten (nichts simuliert). */
+  capabilities(): PlatformCapabilities {
+    return detectCapabilities();
+  }
+
+  /** Echter Zustands-Snapshot (Sessions, Audit, Tokens, Kalibrierung, Backups). */
+  stateSnapshot(): Record<string, any> {
+    return {
+      sessions: this.sessions.listSessions(),
+      audit: auditLog.entries(),
+      tokens: tokenStore.list().map((t) => ({ ...t, token: `***${t.token.slice(-4)}` })),
+      calibration: calibrationStore.get(),
+      backups: backupStore.list(),
       openSessions: this.sessions.listSessions().filter((s) => !s.closedAt).length,
       timestamp: nowIso(),
     };

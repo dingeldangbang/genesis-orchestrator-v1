@@ -53,6 +53,23 @@ export type {
   WorkflowStepResult,
 } from './core/Workflow';
 
+// Plattform (echte Fähigkeiten, keine Simulation)
+export { detectCapabilities, nativeRequirement } from './platform/capabilities';
+export type { PlatformCapabilities } from './platform/capabilities';
+export {
+  auditLog,
+  backupStore,
+  calibrationStore,
+  tokenStore,
+} from './platform/storage';
+export type {
+  AuditEntry,
+  BackupMeta,
+  CalibrationRecord,
+  WorkshopToken,
+} from './platform/storage';
+export { HV_CHECKLIST_ITEMS } from './tools/UhalSupportTools';
+
 let _dock: AgentDock | null = null;
 
 /** Registriert alle UHAL-Tools und liefert die AgentDock-Singleton-Instanz. */
