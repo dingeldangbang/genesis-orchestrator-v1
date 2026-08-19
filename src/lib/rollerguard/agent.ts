@@ -10,6 +10,7 @@
 import { comprehensiveSearch, ComprehensiveSearchResult, SearchTarget } from './search';
 import { recursiveLearner } from './learning';
 import { logTrace } from './logtrace';
+import { patternLearner } from './patterns';
 import { whitelistStore, WhitelistDevice } from './whitelist';
 
 export interface AgentConfig {
@@ -193,6 +194,9 @@ export class UniversalAgent {
           }
         }
       }
+
+      // Zeitmuster-Lernen (Level 2): echte Sichtung aufzeichnen
+      patternLearner.record(device.id, result.found, result.sourcesChecked.slice(0, 3).join('+') || 'quellen');
 
       if (result.found && result.bestLocation) {
         this.lastDetection = Date.now();

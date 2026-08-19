@@ -1,6 +1,6 @@
 {
   "name": "dingelschwinng-moe-agent",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "MoE Agent Chat with System-Critical Permission Guards - Android APK",
   "private": true,
   "scripts": {

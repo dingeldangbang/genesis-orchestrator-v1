@@ -14,6 +14,10 @@ export interface WhitelistDevice {
   mac?: string;
   pushEnabled: boolean;
   active: boolean;
+  /** Individueller Alarmton (laut/leise/aus) */
+  alertSound: 'laut' | 'leise' | 'aus';
+  /** Vibration bei Fund */
+  vibration: boolean;
   createdAt: string;
 }
 
@@ -21,7 +25,13 @@ function loadDevices(): WhitelistDevice[] {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return [];
     const raw = window.localStorage.getItem(STORE_KEY);
-    return raw === null ? [] : (JSON.parse(raw) as WhitelistDevice[]);
+    const list = raw === null ? [] : (JSON.parse(raw) as WhitelistDevice[]);
+    // Migration: ältere Einträge ohne Alarm-Felder ergänzen
+    return list.map((d) => ({
+      ...d,
+      alertSound: d.alertSound ?? 'laut',
+      vibration: d.vibration ?? true,
+    }));
   } catch {
     return [];
   }
@@ -51,6 +61,8 @@ export class WhitelistStore {
       mac: input.mac,
       pushEnabled: true,
       active: true,
+      alertSound: 'laut',
+      vibration: true,
       createdAt: new Date().toISOString(),
     };
     const devices = loadDevices();

@@ -129,3 +129,33 @@ export async function executeAction(action: DeviceActionRequest): Promise<Action
       };
   }
 }
+
+/**
+ * Löst den gerätespezifischen Alarm aus: Chirp entsprechend der
+ * Alarmton-Einstellung (laut/leise/aus) + Vibration, wenn aktiviert.
+ * Beides ist real: WebAudio-Ausgabe und navigator.vibrate.
+ */
+export async function playAlertForDevice(device: {
+  alertSound?: 'laut' | 'leise' | 'aus';
+  vibration?: boolean;
+}): Promise<ActionResult> {
+  const sound = device.alertSound ?? 'laut';
+  if (device.vibration && typeof navigator !== 'undefined' && typeof (navigator as any).vibrate === 'function') {
+    try {
+      (navigator as any).vibrate([200, 100, 200]);
+    } catch {
+      /* Vibration nicht verfügbar */
+    }
+  }
+  if (sound === 'aus') {
+    return {
+      success: true,
+      detail: 'Alarmton ist für dieses Gerät ausgeschaltet (nur Vibration falls aktiv)',
+      executedBy: 'webaudio',
+    };
+  }
+  const chirp = sound === 'laut'
+    ? await playChirp({ durationMs: 700, repeats: 3, startHz: 800, endHz: 2600 })
+    : await playChirp({ durationMs: 350, repeats: 1, startHz: 900, endHz: 1800 });
+  return { ...chirp, detail: `Alarm (${sound}): ${chirp.detail}` };
+}

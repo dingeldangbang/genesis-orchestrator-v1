@@ -12,10 +12,14 @@ import { recursiveLearner } from '../lib/rollerguard/learning';
 import { logTrace, type LogEntry } from '../lib/rollerguard/logtrace';
 import { detectSourceAvailability, ROLLERGUARD_SOURCES, REQUIREMENT_LABELS } from '../lib/rollerguard/sources';
 import type { ComprehensiveSearchResult } from '../lib/rollerguard/search';
-import { executeAction, type ActionResult } from '../lib/rollerguard/actions';
+import { executeAction, playAlertForDevice, type ActionResult } from '../lib/rollerguard/actions';
+import { checkEndpoints, ipGeolocate, macOuiLookup, type EndpointCheck, type IpGeoResult, type OuiResult } from '../lib/rollerguard/endpoints';
+import { patternLearner, type TemporalPattern } from '../lib/rollerguard/patterns';
+import { checkInLog, readNfcTag, webNfcAvailable } from '../lib/rollerguard/checkin';
+import { listenForChirp, type AcousticResult } from '../lib/rollerguard/acoustic';
 import { osmTileXY } from '../lib/spatial/geo';
 
-type Tab = 'dashboard' | 'galerie' | 'karte' | 'agent' | 'log';
+type Tab = 'dashboard' | 'galerie' | 'karte' | 'agent' | 'log' | 'knoten';
 
 /** Welt-Pixel-Koordinaten (Web-Mercator) für OSM-Tiles. */
 function worldPixel(lat: number, lng: number, zoom: number): { x: number; y: number } {
@@ -113,8 +117,82 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
 
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
+  // ── Knoten & Muster ──
+  const [endpoints, setEndpoints] = useState<EndpointCheck[]>([]);
+  const [endpointsBusy, setEndpointsBusy] = useState(false);
+  const [ipGeo, setIpGeo] = useState<IpGeoResult | null>(null);
+  const [macInput, setMacInput] = useState('');
+  const [ouiResult, setOuiResult] = useState<OuiResult | null>(null);
+  const [patterns, setPatterns] = useState<TemporalPattern[]>([]);
+  const [acoustic, setAcoustic] = useState<AcousticResult | null>(null);
+  const [acousticBusy, setAcousticBusy] = useState(false);
+  const [checkins, setCheckins] = useState(checkInLog.entries(20));
+  const [nfcMsg, setNfcMsg] = useState<string | null>(null);
+
+  const runEndpointCheck = useCallback(async () => {
+    setEndpointsBusy(true);
+    const checks = await checkEndpoints();
+    setEndpoints(checks);
+    setEndpointsBusy(false);
+  }, []);
+
+  const runIpGeo = useCallback(async () => {
+    setIpGeo(null);
+    const res = await ipGeolocate();
+    setIpGeo(res);
+  }, []);
+
+  const runOui = useCallback(async () => {
+    setOuiResult(null);
+    const res = await macOuiLookup(macInput);
+    setOuiResult(res);
+  }, [macInput]);
+
+  const refreshPatterns = useCallback(() => {
+    setPatterns(patternLearner.devices().map((id) => patternLearner.analyze(id)));
+  }, []);
+
+  const runAcoustic = useCallback(async () => {
+    setAcousticBusy(true);
+    setAcoustic(null);
+    const res = await listenForChirp(2500, 1200);
+    setAcoustic(res);
+    setAcousticBusy(false);
+  }, []);
+
+  const runNfcCheck = useCallback(async (type: 'in' | 'out') => {
+    setNfcMsg(null);
+    if (webNfcAvailable()) {
+      const tag = await readNfcTag();
+      if (tag.ok && tag.tagId) {
+        const entry = type === 'in'
+          ? checkInLog.checkIn(tag.tagId, 'Station NFC', 'nfc')
+          : checkInLog.checkOut(tag.tagId, 'Station NFC', 'nfc');
+        setCheckins(checkInLog.entries(20));
+        setNfcMsg(`✅ NFC-Tag ${entry.tagId} ${type === 'in' ? 'eingecheckt' : 'ausgecheckt'}`);
+        return;
+      }
+      setNfcMsg(`ℹ️ ${tag.error ?? 'Kein Tag'} – manuellen Check-In nutzen`);
+      return;
+    }
+    setNfcMsg('ℹ️ WebNFC nicht verfügbar – manuellen Check-In über das Log verwenden');
+  }, []);
+
+  const manualCheck = useCallback((type: 'in' | 'out') => {
+    checkInLog.checkIn('MANUELL-' + Date.now().toString(36).slice(-4), 'Station Manuell', 'manual');
+    setCheckins(checkInLog.entries(20));
+    setNfcMsg(`✅ Manueller ${type === 'in' ? 'Check-In' : 'Check-Out'} erfasst`);
+  }, []);
+
   const runAction = useCallback(async (device: WhitelistDevice, type: 'alarm' | 'send_message' | 'motor_off' | 'battery_disconnect') => {
-    const result: ActionResult = await executeAction({ deviceId: device.id, type });
+    let result: ActionResult;
+    if (type === 'alarm') {
+      // Gerätespezifischer Alarm: Alarmton-Einstellung + Vibration (real)
+      result = await playAlertForDevice(device);
+      patternLearner.record(device.id, true, 'alarm');
+    } else {
+      result = await executeAction({ deviceId: device.id, type });
+    }
     logTrace.log('action', `${device.icon} ${device.shortName}: ${type} → ${result.detail}`, device.id);
     setActionMsg(`${device.shortName}: ${result.detail}`);
     refresh();
@@ -179,6 +257,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
             ['galerie', '🖼️ Whitelist'],
             ['karte', '🗺️ Karte'],
             ['agent', '🧠 Agent'],
+            ['knoten', '🌐 Knoten & Muster'],
             ['log', '📜 Log-Trace'],
           ] as Array<[Tab, string]>).map(([t, label]) => (
             <button
@@ -307,6 +386,19 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
                           <input type="checkbox" checked={d.pushEnabled} onChange={(e) => { whitelistStore.update(d.id, { pushEnabled: e.target.checked }); refresh(); }} className="accent-orange-500" />
                           Push
                         </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={d.vibration} onChange={(e) => { whitelistStore.update(d.id, { vibration: e.target.checked }); refresh(); }} className="accent-orange-500" />
+                          Vibration
+                        </label>
+                        <select
+                          value={d.alertSound}
+                          onChange={(e) => { whitelistStore.update(d.id, { alertSound: e.target.value as 'laut' | 'leise' | 'aus' }); refresh(); }}
+                          className="bg-slate-900 border border-slate-600 rounded px-1 py-0.5 text-[10px] text-slate-200"
+                        >
+                          <option value="laut">🔊 laut</option>
+                          <option value="leise">🔉 leise</option>
+                          <option value="aus">🔇 aus</option>
+                        </select>
                         {res && <span className={res.found ? 'text-emerald-300' : 'text-slate-500'}>{res.found ? '✔ zuletzt gefunden' : '✘ zuletzt nicht gefunden'}</span>}
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -464,7 +556,144 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <div className="text-[10px] font-mono text-slate-600">
+        {/* ── KNOTEN & MUSTER ── */}
+        {tab === 'knoten' && (
+          <div className="grid md:grid-cols-2 gap-4">
+            {/* Öffentliche Abfrageknoten */}
+            <div className="glass-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-black text-white">🌐 Öffentliche Abfrageknoten (key-los)</div>
+                <button onClick={() => void runEndpointCheck()} disabled={endpointsBusy} className="px-3 py-1 rounded-xl text-xs font-bold bg-gradient-to-br from-orange-600 to-amber-700 text-white hover:brightness-110 transition disabled:opacity-50">
+                  {endpointsBusy ? 'Prüfe…' : '🔄 Erreichbarkeit prüfen'}
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {endpoints.length === 0 && (
+                  <div className="text-[11px] font-mono text-slate-500">Noch nicht geprüft – Button starten (echter HTTP-Check).</div>
+                )}
+                {endpoints.map((e) => (
+                  <div key={e.id} className="bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono flex items-center gap-2">
+                    <span className={e.reachable === true ? 'text-emerald-300' : e.reachable === false ? 'text-rose-300' : 'text-slate-500'}>
+                      {e.reachable === true ? '✔' : e.reachable === false ? '✘' : '○'}
+                    </span>
+                    <span className="text-slate-200 flex-1 truncate">{e.name}</span>
+                    <span className="text-slate-500">{e.requiresKey ? '🔑 Key' : e.detail}</span>
+                    {e.latencyMs !== null && <span className="text-amber-200">{e.latencyMs} ms</span>}
+                  </div>
+                ))}
+              </div>
+
+              {/* IP-Geolokalisierung */}
+              <button onClick={() => void runIpGeo()} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition">
+                📍 IP-Geolokalisierung (ip-api.com)
+              </button>
+              {ipGeo && (
+                <div className="bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-2 text-[10px] font-mono">
+                  {ipGeo.ok ? (
+                    <div className="text-emerald-200">
+                      IP {ipGeo.query} → {ipGeo.city}, {ipGeo.country} ({ipGeo.lat}, {ipGeo.lon}) · ISP: {ipGeo.isp}
+                    </div>
+                  ) : (
+                    <div className="text-rose-300">Fehler: {ipGeo.error}</div>
+                  )}
+                </div>
+              )}
+
+              {/* MAC-OUI */}
+              <div className="flex gap-2">
+                <input value={macInput} onChange={(e) => setMacInput(e.target.value)} placeholder="MAC (AA:BB:CC:DD:EE:FF)" className="bg-[#020617]/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-1 focus:ring-orange-400/60 flex-1" />
+                <button onClick={() => void runOui()} disabled={!macInput.trim()} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition disabled:opacity-40">🏷️ Hersteller</button>
+              </div>
+              {ouiResult && (
+                <div className="bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-2 text-[10px] font-mono">
+                  {ouiResult.ok ? (
+                    <div className="text-emerald-200">{ouiResult.mac} → {ouiResult.company}{ouiResult.country ? ` (${ouiResult.country})` : ''}</div>
+                  ) : (
+                    <div className="text-rose-300">{ouiResult.error}</div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Zeitmuster + Akustik + Check-In */}
+            <div className="glass-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-black text-white">📈 Zeitmuster (rekursives Lernen L2)</div>
+                <button onClick={refreshPatterns} className="px-3 py-1 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition">🔄 Analysieren</button>
+              </div>
+              {patterns.length === 0 ? (
+                <div className="text-[11px] font-mono text-slate-500">Noch keine Sichtungen aufgezeichnet – Muster entstehen aus echten Funden.</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {patterns.map((pat) => {
+                    const dev = devices.find((d) => d.id === pat.deviceId);
+                    return (
+                      <div key={pat.deviceId} className="bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-2 text-[10px] font-mono">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-200 font-bold">{dev?.icon ?? '❔'} {dev?.shortName ?? pat.deviceId}</span>
+                          <span className="text-slate-500">{pat.foundCount}/{pat.totalSightings} Funde</span>
+                          <span className="text-amber-200">Konfidenz: {pat.confidence}</span>
+                        </div>
+                        <div className="text-slate-400 mt-0.5">
+                          {pat.bestHour !== null
+                            ? `Bestes Zeitfenster: ${String(pat.bestHour).padStart(2, '0')}:00–${String(pat.bestHour + 1).padStart(2, '0')}:00 Uhr`
+                            : 'Zu wenig Daten für eine Zeitfenster-Vorhersage'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Akustische Ortung */}
+              <div className="pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-xs font-black text-white">🔊 Akustische Ortung (Chirp-Detektion)</div>
+                  <button onClick={() => void runAcoustic()} disabled={acousticBusy} className="px-3 py-1 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition disabled:opacity-50">
+                    {acousticBusy ? 'Höre…' : '🎙 Lauschen'}
+                  </button>
+                </div>
+                {acoustic && (
+                  <div className="bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-2 text-[10px] font-mono">
+                    <div className={acoustic.ok ? 'text-emerald-200' : 'text-rose-300'}>{acoustic.detail}</div>
+                    {acoustic.targetDetected !== undefined && (
+                      <div className={acoustic.targetDetected ? 'text-emerald-300' : 'text-slate-400'}>
+                        Zielfrequenz (1200 Hz): {acoustic.targetDetected ? '✅ erkannt' : 'nicht erkannt'}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* NTAG Check-In/Out */}
+              <div className="pt-2 border-t border-white/10">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-xs font-black text-white">🏷️ NTAG Check-In/Out {webNfcAvailable() ? '(WebNFC aktiv)' : '(WebNFC nicht verfügbar)'}</div>
+                </div>
+                <div className="flex flex-wrap gap-2 mb-2">
+                  <button onClick={() => void runNfcCheck('in')} className="px-3 py-1 rounded-xl text-xs font-bold bg-emerald-700 text-white hover:brightness-110 transition">📥 NFC Check-In</button>
+                  <button onClick={() => void runNfcCheck('out')} className="px-3 py-1 rounded-xl text-xs font-bold bg-slate-700 text-white hover:brightness-110 transition">📤 NFC Check-Out</button>
+                  <button onClick={() => manualCheck('in')} className="px-3 py-1 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition">✍️ Manuell In</button>
+                </div>
+                {nfcMsg && <div className="text-[10px] font-mono text-orange-200 mb-2">{nfcMsg}</div>}
+                {checkins.length > 0 && (
+                  <div className="space-y-1 max-h-32 overflow-y-auto">
+                    {checkins.map((c, i) => (
+                      <div key={i} className="bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-1 text-[10px] font-mono flex items-center gap-2">
+                        <span className={c.type === 'in' ? 'text-emerald-300' : 'text-slate-400'}>{c.type === 'in' ? '📥' : '📤'}</span>
+                        <span className="text-slate-500">{new Date(c.time).toLocaleTimeString('de-DE')}</span>
+                        <span className="text-slate-200">{c.tagId}</span>
+                        <span className="text-slate-500">@ {c.station}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+                <div className="text-[10px] font-mono text-slate-600">
           RollerGuard Pro · {ROLLERGUARD_SOURCES.length} Quellen · ehrliche Verfügbarkeit · rekursives Lernen · keine simulierten Funde
         </div>
       </div>

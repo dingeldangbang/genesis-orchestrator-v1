@@ -155,6 +155,7 @@ Notification-API + Service-Worker. FastAPI-Backend-Referenz in
 | [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md) | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum, mmWave-Atem, Thermik, DSGVO |
 | [`docs/mock-removal.md`](docs/mock-removal.md) | Mock-/Demo-Bereinigung: Ersetzungs-Tabelle, verifizierte Aktionsketten, native Grenzen |
 | [`docs/rollerguard.md`](docs/rollerguard.md) | RollerGuard Pro: Quellen-Register, rekursives Lernen, Whitelist, OSM-Karte, Agent, Backend-Referenz |
+| [`docs/rollerguard-endpoints.md`](docs/rollerguard-endpoints.md) | RollerGuard: öffentliche Abfrageknoten (ip-api/maclookup), Zeitmuster-Lernen, Akustik-Ortung, NTAG-Logistik, Offline-Methoden |
 | [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md) | Flotte/Mesh/Sicherheit: Token-Anbindung, Plug-and-Play-Mesh, „Mach kein Auge", Provisionierung |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
