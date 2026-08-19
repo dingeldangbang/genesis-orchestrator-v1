@@ -123,6 +123,21 @@ ehrliche „native erforderlich"-Meldungen statt erfundener Daten.
 
 ---
 
+## 🛴 RollerGuard Pro – Universelle Ortung
+
+Neu: Button **„🛴 RollerGuard"** — universelle Ortungsplattform mit
+26 Quellen-Register (ehrliche Verfügbarkeit statt Simulation), echtem
+GPS/BLE/Netzwerk-Abgleich, rekursivem Lernmechanismus, Whitelist-Galerie
+(Kurzname/Icon/Push), OSM-Karte mit Fund-Markern, konfigurierbarem
+Universal-Agent (Dauer/Intervall/Priorität, dynamische Priorität) und
+vollständigem Log-Trace. Push-Benachrichtigungen real über
+Notification-API + Service-Worker. FastAPI-Backend-Referenz in
+`rollerguard-backend/`.
+
+- Details: [`docs/rollerguard.md`](docs/rollerguard.md)
+
+---
+
 ## 📚 Ergänzende Dokumentation
 
 | Dokument | Inhalt |
@@ -139,6 +154,7 @@ ehrliche „native erforderlich"-Meldungen statt erfundener Daten.
 | [`docs/regulation-access.md`](docs/regulation-access.md) | Regelwerk: Betriebsgelände-Geofence, EDM-Gerätebindung, Kenntnisnachweis, RBAC, Lockout & Audit |
 | [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md) | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum, mmWave-Atem, Thermik, DSGVO |
 | [`docs/mock-removal.md`](docs/mock-removal.md) | Mock-/Demo-Bereinigung: Ersetzungs-Tabelle, verifizierte Aktionsketten, native Grenzen |
+| [`docs/rollerguard.md`](docs/rollerguard.md) | RollerGuard Pro: Quellen-Register, rekursives Lernen, Whitelist, OSM-Karte, Agent, Backend-Referenz |
 | [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md) | Flotte/Mesh/Sicherheit: Token-Anbindung, Plug-and-Play-Mesh, „Mach kein Auge", Provisionierung |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
