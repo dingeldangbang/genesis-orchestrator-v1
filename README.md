@@ -97,11 +97,14 @@ BLE→UWB-Handshake (DS-TWR) und Periodic Background Sync.
 
 ## 🧠 Erkennung & Unterscheidung von Wänden und Menschen
 
-Neu (Dokument-Spezifikation): reale Sensorfusion-Klassifikation im Panel
-**🗺️ 3D-Raum** — Geometrie-Entscheidungsbaum + mmWave-Atemfrequenz
+Neu (Dokument-Spezifikation): zwei reale Klassifikationsebenen im Panel
+**🗺️ 3D-Raum** — (1) Geometrie-Entscheidungsbaum + mmWave-Atemfrequenz
 (Person 0.15–0.4 Hz / Tier 0.3–1.5 Hz) + Thermik (36.5 °C vs. 37.5–39.5 °C),
-Konfidenz + Evidenz, ohne Messwerte ehrlich `unknown`. Personen/Tiere
-bleiben Live-only (DSGVO). TinyML-Modell gehört zum Geplant-Abschnitt.
+(2) 3D-Punktwolken-Pipeline mit **PCA-Planarity-Score** ((λ₂−λ₃)/λ₁,
+Schwelle 0.60/0.53), **RANSAC-Ebenenextraktion** + Wand-Dilation,
+Zylinderfilter (0.35 m/2.5 m) und Plausibilitätsprüfung (Höhe/Breite/
+Volumen/Sphärizität). Konfidenz + Evidenz, ohne Messwerte ehrlich
+`unknown`. Personen/Tiere bleiben Live-only (DSGVO).
 
 - Details: [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md)
 

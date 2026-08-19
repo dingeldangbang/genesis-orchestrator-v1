@@ -1,16 +1,22 @@
 # 🧠 Detaillierte Spezifikation: Erkennung & Unterscheidung von Wänden und Menschen
 
-Reale Umsetzung in `src/lib/spatial/discrimination.ts` (UI im Panel
-**🗺️ 3D-Raum**, Live-Ansicht, Karte „Erkennung & Unterscheidung").
+Zwei reale Umsetzungsebenen (UI im Panel **🗺️ 3D-Raum**):
 
-**Grundprinzip:** Klassifikation ausschließlich aus echten Messwerten
-(Geometrie + Sensorfusion). Ohne ausreichende Messwerte wird ehrlich
-`unknown` zurückgegeben — es werden keine Objekte erfunden. Personen und
-Tiere bleiben Live-only (DSGVO, Durchsetzung in der Persistenz).
+1. **Merkmalsbasierte Klassifikation** (`src/lib/spatial/discrimination.ts`) —
+   arbeitet mit Einzel-Merkmalen (Höhe, Verhältnis, Atem, Thermik …)
+2. **3D-Punktwolken-Pipeline** (`src/lib/spatial/wallPerson.ts`) —
+   PCA-Planarity, RANSAC-Ebenenextraktion, Zylinderfilter, Plausibilitätsprüfung
 
-## 1. Merkmale & Schwellwerte (aus der Spezifikation)
+**Grundprinzip:** Klassifikation ausschließlich aus echten Messwerten.
+Ohne ausreichende Messwerte wird ehrlich `unknown` zurückgegeben — es
+werden keine Objekte erfunden. Personen und Tiere bleiben Live-only
+(DSGVO, Durchsetzung in der Persistenz).
 
-### Geometrie & Kontext
+---
+
+## A. Merkmalsbasierte Klassifikation (`discrimination.ts`)
+
+### Merkmale & Schwellwerte
 
 | Objekttyp | Erkennungsmerkmale | Farbe | Gespeichert? |
 |---|---|---|---|
@@ -22,58 +28,93 @@ Tiere bleiben Live-only (DSGVO, Durchsetzung in der Persistenz).
 | Tier | Höhe < 1.2 m, Verhältnis > 0.5, bewegt | Grün | ❌ NIE |
 | Ausgang/Fenster | geometrische Öffnung | Rot | ✅ |
 
-### Person vs. Tier (Unterscheidungsmerkmale)
+### Person vs. Tier
 
 | Merkmal | Person | Tier |
 |---|---|---|
 | Höhe | 1.2–2.2 m | < 1.2 m |
 | Breite/Höhe | ~0.4–0.6 | variabel (~0.7–1.0) |
-| Geschwindigkeit | 0.5–2.0 m/s (Gehen), bis 5.0 m/s (Rennen) | 0.5–8.0 m/s |
-| mmWave-Atemfrequenz | **0.15–0.4 Hz** (Brust) | **0.3–1.5 Hz** (kleine Tiere) |
-| Thermische Signatur | **~36.5 °C** (35.5–37.2) | **37.5–39.5 °C** (Hund/Katze) |
+| Geschwindigkeit | 0.5–2.0 m/s, bis 5.0 m/s | 0.5–8.0 m/s |
+| mmWave-Atemfrequenz | **0.15–0.4 Hz** | **0.3–1.5 Hz** |
+| Thermische Signatur | **~36.5 °C** (35.5–37.2) | **37.5–39.5 °C** |
 
-## 2. Algorithmus (Entscheidungsbaum + Sensorfusion)
+**Algorithmus (Entscheidungsbaum + Sensorfusion):** Elektronische Signatur →
+`device`; Öffnung → `exit`; statische Struktur → `floor`/`wall`/`furniture`;
+bewegte Objekte erhalten gewichtete Kriterien-Punkte (Geometrie 1.0,
+Tempo 0.5, **Atem 2.0**, Thermik 1.5). Konfidenz = erfüllte / anwendbare
+Punkte, erkannt ab 0.6. Zu wenige Messwerte → `unknown` (keine Rate-Antwort).
 
-1. **Elektronische Signatur?** → `device` (Konfidenz 0.95)
-2. **Geometrische Öffnung?** → `exit` (0.90)
-3. **Statische Struktur** (unbewegt): Fläche/Höhe/Volumen-Schwellen →
-   `floor` (0.85) / `wall` (0.85) / `furniture` (0.80)
-4. **Bewegte Objekte:** Geometrie-Baum (Höhe + Verhältnis) vergibt
-   gewichtete Kriterien-Punkte für Person bzw. Tier:
-   - Geometrie-Kriterium: 1.0 Punkt
-   - Geschwindigkeit im Band: 0.5 Punkte
-   - Atemfrequenz im Band (mmWave): **2.0 Punkte** (stärkstes Merkmal)
-   - Thermik im Band: 1.5 Punkte
-5. **Konfidenz** = erfüllte Punkte / anwendbare Punkte (reale Rechnung).
-   Ab **0.6** gilt die Klasse als erkannt, bei Gleichstand gewinnt Person
-   nur mit höherer Konfidenz.
-6. Zu wenige/uneindeutige Messwerte → `unknown` (keine Rate-Antwort).
+---
 
-## 3. UI-Bedienung (Panel 🗺️ 3D-Raum → Live-Ansicht)
+## B. 3D-Punktwolken-Pipeline (`wallPerson.ts`)
 
-Messwerte je nach verfügbarer Sensorik eintragen:
+Dreistufige Klassifikation zur Trennung planarer Strukturen (Wände) von
+volumetrischen (Menschen). Referenz: Yoon et al. (2020).
 
-- **Höhe (m), Breite/Höhe-Verhältnis** – aus LiDAR/Punktwolke oder Maßband
-- **bewegt sich** + **Tempo (m/s)** – aus Tracking
-- **Atem (Hz)** – mmWave-Radar (stärkstes Unterscheidungsmerkmal)
-- **Temperatur (°C)** – Thermalsensor
-- **Fläche/Volumen** – für Wand/Boden/Möbel-Klassifikation
+### Stufe 1 — Geometrische Vorverarbeitung
 
-Ergebnis: Klasse, Konfidenz und **nachvollziehbare Evidenz-Liste**
-(jedes erfüllte Kriterium wird genannt). Bei `person`/`animal` wird
-explizit angezeigt: **nicht persistierbar (DSGVO)**.
+- **Voxel-Grid-Filter** (0.05 m): Zell-Mittelpunkte, reduziert Rauschen
+- **Höhenfilter** (Z-Achse 0.5–2.5 m)
+- **Euklidisches Clustering** (0.2 m, min. 10 Punkte; DBSCAN)
 
-## 4. TinyML-Erweiterung (Status: Geplant)
+### Stufe 2 — Geometrische Klassifikation (PCA & RANSAC)
 
-Die KI-basierte Unterscheidung per TinyML-Modell (MobilenetV3,
-`person_tier_classifier.tflite`, Punktwolke → 32×32×3-Tensor →
-[Person, Tier, Unbekannt], Schwelle 0.6) gehört zum **Geplant-Abschnitt**
-der Spezifikation und ist in dieser Version bewusst nicht enthalten. Die
-regelbasierte Sensorfusion oben ist vollständig aktiv.
+**Planarity Score** aus den Eigenwerten der Kovarianzmatrix
+(λ₁ ≥ λ₂ ≥ λ₃, zyklische Jacobi-Rotation):
 
-## 5. Datenschutz (verbindlich)
+```
+P = (λ₂ − λ₃) / λ₁        (0 = nicht planar, 1 = vollständig planar)
+```
+
+| Distanzkategorie | Schwelle |
+|---|---|
+| Nah / Mittel (< 20 m) | > 0.60 → Wand |
+| Weit (> 20 m) | > 0.53 → Wand |
+
+`P > Schwelle` → **Wand**, `P < Schwelle` → **Mensch-Kandidat**.
+
+**RANSAC-Ebenenextraktion** (bis zu 20 dominante Ebenen, deterministisch
+über seeded-mulberry32) + **Wand-Dilation** (0.15 m) und Entfernung der
+Wand-Buffer-Punkte aus den Mensch-Kandidaten.
+
+### Stufe 3 — Kontextuelle & dynamische Validierung
+
+- **Zylinderfilter** (Radius 0.35 m, Höhe 2.5 m) um den Cluster-Zentroid;
+  Kandidat bleibt nur, wenn ≥ 50 % der Punkte im Zylinder liegen
+- **Plausibilitätsprüfung**: Höhe 0.5–2.5 m · Breite ≤ 1.0 m ·
+  Volumen ≥ 0.1 m³ · Sphärizität (min./max. Ausdehnung) ≥ 0.3
+- **Optionale Bewegungs-Evidenz** (reale Messwerte): Doppler > 0.2 m/s
+  oder Atem 0.15–0.4 Hz erhöht die Konfidenz; explizit statisch senkt sie
+
+### Grenzfälle
+
+| Problem | Lösung |
+|---|---|
+| Person direkt vor Wand | RANSAC mit Dilation (0.15 m Buffer) |
+| Mehrere Personen nebeneinander | Bewegungs-Evidenz zusätzlich |
+| Dünne Trennwand | Planarity > Schwelle → korrekt Wand |
+| Person in Hocke | Zylinderfilter erfasst dennoch |
+| Große Personen (> 2.2 m) | Zylinderhöhe 2.5 m bietet Toleranz |
+
+### UI-Bedienung (Karte „🧱 Wand vs. Mensch")
+
+Punktwolke als `x y z` pro Zeile (Meter) einfügen → **Analysieren**.
+Ergebnis: Anzahl Wand-Cluster / Mensch-Kandidaten mit Planarity-Score und
+Konfidenz, plus Punktzahlen nach Voxel- und Höhenfilter. Mensch-Kandidaten
+werden als **NUR Live-View (DSGVO)** gekennzeichnet.
+
+---
+
+## C. Datenschutz (verbindlich)
 
 - Personen/Tiere: ausschließlich Live-View, **niemals** Persistenz/Export
-  (hart durchgesetzt in `SpatialStore.addVoxel` und `filterForExport`)
+  (hart durchgesetzt in `SpatialStore.addVoxel`, `filterForExport` und
+  `filterForView(mode='persisted')`)
 - Geräte: anonymisiert (SHA-256) gespeichert
 - Löschpflicht nach Sitzungsende für alle Live-Daten
+
+## D. TinyML-Erweiterung (Status: Geplant)
+
+Die KI-basierte Unterscheidung per TinyML-Modell (MobilenetV3,
+`person_tier_classifier.tflite`) gehört zum **Geplant-Abschnitt** und ist
+bewusst nicht enthalten. Beide regelbasierten Ebenen oben sind aktiv.

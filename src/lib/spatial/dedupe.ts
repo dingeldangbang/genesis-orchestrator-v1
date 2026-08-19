@@ -124,3 +124,73 @@ export function diffScan(existing: Point3[], incoming: Point3[], tolerance = 0.0
   const added = distanceDedupe(existing, incoming, tolerance);
   return { added, unchangedCount: incoming.length - added.length };
 }
+
+/**
+ * Inkrementeller Deduplikator (Spezifikation §2.3): prüft jeden Punkt
+ * gegen eine Voxel-Hash-Struktur und nimmt ihn nur auf, wenn er neu ist.
+ * O(1) pro Punkt über Zellnachbarschaft – echte Mehrfach-Scan-Abwehr.
+ */
+export class Deduplicator {
+  private readonly cells = new Map<string, Point3[]>();
+  private count = 0;
+
+  constructor(private readonly tolerance = 0.01) {
+    if (tolerance <= 0) throw new Error('tolerance muss > 0 sein');
+  }
+
+  private cellKey(x: number, y: number, z: number): string {
+    return `${Math.floor(x / this.tolerance)}|${Math.floor(y / this.tolerance)}|${Math.floor(z / this.tolerance)}`;
+  }
+
+  /** true, wenn der Punkt noch nicht vorhanden ist. */
+  isNewPoint(point: Point3): boolean {
+    const tol2 = this.tolerance * this.tolerance;
+    const cx = Math.floor(point.x / this.tolerance);
+    const cy = Math.floor(point.y / this.tolerance);
+    const cz = Math.floor(point.z / this.tolerance);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const cell = this.cells.get(`${cx + dx}|${cy + dy}|${cz + dz}`);
+          if (!cell) continue;
+          for (const p of cell) {
+            const ddx = p.x - point.x;
+            const ddy = p.y - point.y;
+            const ddz = p.z - point.z;
+            if (ddx * ddx + ddy * ddy + ddz * ddz < tol2) return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  /** Fügt den Punkt ein, wenn er neu ist. true = eingefügt. */
+  insertIfNew(point: Point3): boolean {
+    if (!this.isNewPoint(point)) return false;
+    const key = this.cellKey(point.x, point.y, point.z);
+    const cell = this.cells.get(key);
+    if (cell) cell.push(point);
+    else this.cells.set(key, [point]);
+    this.count++;
+    return true;
+  }
+
+  /** Verarbeitet einen Frame: liefert nur die neuen Punkte zurück. */
+  processFrame(points: Point3[]): Point3[] {
+    const fresh: Point3[] = [];
+    for (const p of points) {
+      if (this.insertIfNew(p)) fresh.push(p);
+    }
+    return fresh;
+  }
+
+  get size(): number {
+    return this.count;
+  }
+
+  clear(): void {
+    this.cells.clear();
+    this.count = 0;
+  }
+}

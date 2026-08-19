@@ -14,6 +14,7 @@ import {
   KalmanFilter,
   SpatialStore,
   calibratePathLoss,
+  classifyWallsAndHumans,
   colorForType,
   discriminate,
   formatDiscrimination,
@@ -23,7 +24,15 @@ import {
   exportSpatial,
   SPATIAL_COLORS,
 } from '../lib/spatial';
-import type { Anchor, DiscriminationResult, Fingerprint, PathLossCalibration, SemanticType } from '../lib/spatial';
+import type {
+  Anchor,
+  DiscriminationResult,
+  Fingerprint,
+  PathLossCalibration,
+  Point3,
+  SemanticType,
+  WallHumanClassification,
+} from '../lib/spatial';
 
 type Tab = 'view' | 'positioning' | 'data';
 
@@ -111,6 +120,11 @@ export default function SpatialPanel({ onClose }: { onClose: () => void }) {
   const [discArea, setDiscArea] = useState('');
   const [discVolume, setDiscVolume] = useState('');
   const [discResult, setDiscResult] = useState<DiscriminationResult | null>(null);
+
+  // Wand-/Menschen-Analyse (PCA-Planarity + RANSAC + Zylinderfilter)
+  const [pointCloudInput, setPointCloudInput] = useState('');
+  const [wallHuman, setWallHuman] = useState<WallHumanClassification | null>(null);
+  const [wpError, setWpError] = useState<string | null>(null);
 
   // Daten-Tab
   const [exportFormat, setExportFormat] = useState('ply');
@@ -324,6 +338,33 @@ export default function SpatialPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
+  function parsePointCloud(text: string): Point3[] {
+    const points: Point3[] = [];
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0 && !l.startsWith('#'));
+    for (const line of lines) {
+      const parts = line.split(/[\s,;]+/).map((s) => Number(s.replace(',', '.')));
+      if (parts.length >= 3 && parts.slice(0, 3).every(Number.isFinite)) {
+        points.push({ x: parts[0], y: parts[1], z: parts[2] });
+      }
+    }
+    return points;
+  }
+
+  function runWallHumanAnalysis() {
+    setWpError(null);
+    const points = parsePointCloud(pointCloudInput);
+    if (points.length < 3) {
+      setWpError('Mindestens 3 gültige Punkte erforderlich (Format: x y z pro Zeile).');
+      setWallHuman(null);
+      return;
+    }
+    const result = classifyWallsAndHumans(points, { distanceCategory: 'near' });
+    setWallHuman(result);
+    setMessage(
+      `✅ Wand/Mensch-Analyse: ${result.walls.length} Wand-Cluster, ${result.humans.length} Mensch-Kandidat(en), ${result.unknownClusters} unbekannt.`,
+    );
+  }
+
   function runExport() {
     if (!sessionId) {
       setMessage('❌ Export: keine aktive Session.');
@@ -518,6 +559,47 @@ export default function SpatialPanel({ onClose }: { onClose: () => void }) {
                     {discResult.evidence.map((ev, i) => (
                       <div key={i} className="text-slate-500">· {ev}</div>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Wand-/Menschen-Analyse (PCA-Planarity + RANSAC) */}
+              <div className="glass-card p-4">
+                <div className="text-xs font-black text-white mb-2">🧱 Wand vs. Mensch (PCA-Planarity + RANSAC)</div>
+                <span className={labelCls}>Punktwolke (x y z pro Zeile, Meter)</span>
+                <textarea
+                  className={`${inputCls} h-24`}
+                  value={pointCloudInput}
+                  onChange={(e) => setPointCloudInput(e.target.value)}
+                  placeholder={'0.0 0.0 1.0\n0.5 0.0 1.2\n…'}
+                />
+                <button className={`${btnCls} mt-2`} onClick={runWallHumanAnalysis} disabled={!pointCloudInput.trim()}>
+                  Analysieren (Voxel + Cluster + Planarity + Zylinder)
+                </button>
+                {wpError && <div className="mt-2 text-[10px] font-mono text-rose-200">❌ {wpError}</div>}
+                {wallHuman && (
+                  <div className="mt-2 text-[10px] font-mono space-y-1">
+                    <div className="text-slate-400">
+                      Punkte: {wallHuman.pointsInput} → Voxel {wallHuman.pointsAfterVoxel} → Höhenfilter {wallHuman.pointsAfterHeightFilter} · Schwelle {wallHuman.threshold}
+                    </div>
+                    <div className="text-slate-200">
+                      🧱 Wände: <b className="text-slate-300">{wallHuman.walls.length}</b>
+                      {wallHuman.walls.map((w, i) => (
+                        <span key={i} className="text-slate-500"> · P={w.planarity} ({(w.confidence * 100).toFixed(0)} %)</span>
+                      ))}
+                    </div>
+                    <div className="text-slate-200">
+                      🟢 Menschen: <b className="text-emerald-300">{wallHuman.humans.length}</b>
+                      {wallHuman.humans.map((h, i) => (
+                        <span key={i} className="text-emerald-400"> · P={h.planarity} ({(h.confidence * 100).toFixed(0)} %)</span>
+                      ))}
+                    </div>
+                    {wallHuman.unknownClusters > 0 && (
+                      <div className="text-slate-500">❔ Unbekannt: {wallHuman.unknownClusters}</div>
+                    )}
+                    {wallHuman.humans.length > 0 && (
+                      <div className="text-emerald-300">→ Mensch-Kandidaten sind NUR Live-View (DSGVO, nicht persistierbar).</div>
+                    )}
                   </div>
                 )}
               </div>

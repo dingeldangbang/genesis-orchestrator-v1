@@ -31,8 +31,8 @@ export type { CorrelationResult, DeviceObservation } from './correlation';
 export { consensusSync, scanIntervalMs } from './sync';
 export type { ConsensusResult, MotionState } from './sync';
 export { sha256Hex, sha256Sync } from './sha256';
-export { SPATIAL_COLORS, classifyObject, colorForType, isPersistable } from './colors';
-export type { SemanticType } from './colors';
+export { SPATIAL_COLORS, classifyObject, colorForType, filterForView, isPersistable, renderPointSize } from './colors';
+export type { SemanticType, ViewMode } from './colors';
 export { SpatialStore, anonymizeId, anonymizeIdSync, granularize } from './persistence';
 export type {
   LiveObject,
@@ -62,6 +62,7 @@ export type { ScanState } from './adaptive';
 
 // Deduplizierung & Gebäude-Mehrfach-Scan-Erkennung
 export {
+  Deduplicator,
   boundsOf,
   buildingFingerprint,
   diffScan,
@@ -69,6 +70,32 @@ export {
   voxelGridDownsample,
 } from './dedupe';
 export type { Bounds, Point3, VoxelDiff } from './dedupe';
+
+// Wand-vs.-Mensch-Pipeline (PCA-Planarity, RANSAC, Zylinderfilter)
+export {
+  DEFAULT_WALL_HUMAN_PARAMS,
+  classifyWallsAndHumans,
+  covariance3,
+  cylinderFilter,
+  eigenvaluesSymmetric3,
+  planeDistance,
+  planarityScore,
+  ransacPlanes,
+  removeWallPoints,
+  spatialExtent,
+  sphericity,
+  validateHumanCluster,
+} from './wallPerson';
+export type {
+  DistanceCategory,
+  HumanClusterResult,
+  HumanValidation,
+  MotionEvidence,
+  Plane,
+  WallClusterResult,
+  WallHumanClassification,
+  WallHumanParams,
+} from './wallPerson';
 
 // Räumliche Gruppierung (DBSCAN) + Merkmalsextraktion
 export { clusterFeatures, dbscan } from './clustering';

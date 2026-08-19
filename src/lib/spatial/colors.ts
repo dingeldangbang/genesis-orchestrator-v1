@@ -72,6 +72,34 @@ export function colorForType(type: SemanticType | string): string {
   }
 }
 
+/** Punktgrößen je semantischem Typ (Renderer-Konfiguration, Spezifikation §3.2). */
+export const RENDER_POINT_SIZES: Record<string, number> = {
+  person: 0.15,
+  animal: 0.15,
+  device: 0.1,
+  exit: 0.12,
+  window: 0.12,
+  marker: 0.1,
+  default: 0.05,
+};
+
+export function renderPointSize(type: string): number {
+  return RENDER_POINT_SIZES[type] ?? RENDER_POINT_SIZES.default;
+}
+
+/** Darstellungsmodus: LIVE zeigt alles, PERSISTED filtert Personen/Tiere (DSGVO). */
+export type ViewMode = 'live' | 'persisted';
+
+/**
+ * Filtert klassifizierte Objekte nach Darstellungsmodus. Im Modus
+ * 'persisted' werden Personen/Tiere entfernt – sie bleiben ausschließlich
+ * im Live-View (Speicher-Firewall der Spezifikation).
+ */
+export function filterForView<T extends { type: string }>(items: T[], mode: ViewMode): T[] {
+  if (mode === 'live') return items.slice();
+  return items.filter((i) => !(LIVE_ONLY_TYPES as readonly string[]).includes(i.type));
+}
+
 /** Objekt-Klassifikation nach Geometrie & Kontext (Entscheidungsbaum der Spezifikation). */
 export function classifyObject(input: {
   height: number;
