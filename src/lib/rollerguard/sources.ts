@@ -55,6 +55,12 @@ export const ROLLERGUARD_SOURCES: SourceDef[] = [
   { id: 'aprs', name: 'APRS', category: 'subghz', technology: 'Amateurfunk 144,800 MHz', accuracyM: 100, requirement: 'hardware' },
   // ── Urban ──
   { id: 'oepnv', name: 'ÖPNV-Tracking', category: 'urban', technology: 'Bus/Bahn-BSSID', accuracyM: 10, requirement: 'api-key' },
+  { id: 'bibliotheken', name: 'Bibliotheken/Unis (Eduroam)', category: 'urban', technology: 'SNMP/Probe-Monitoring', accuracyM: 2, requirement: 'native' },
+  { id: 'einkaufszentren', name: 'Einkaufszentren (iBeacons)', category: 'urban', technology: 'BLE-Triangulation (Berechnung im Gerät)', accuracyM: 2.5, requirement: 'native' },
+  { id: 'ampeln', name: 'Smarte Ampeln/Verkehr', category: 'urban', technology: 'Bluetooth Travel Time/OpenData', accuracyM: 50, requirement: 'api-key' },
+  { id: 'gebaeude', name: 'Öffentliche Gebäude', category: 'urban', technology: 'SNMP MAC-Tabellen', accuracyM: 1, requirement: 'native' },
+  { id: 'ckan', name: 'CKAN Open Data (keylos)', category: 'urban', technology: 'CKAN Action API (package_search)', accuracyM: 15, requirement: 'browser' },
+  { id: 'rtl-sdr', name: 'RTL-SDR (AIS/ADS-B)', category: 'urban', technology: 'SDR-Empfang 161,975/1090 MHz', accuracyM: 50, requirement: 'hardware' },
   { id: 'ladesaeulen', name: 'E-Ladesäulen', category: 'urban', technology: 'Open Charge Map', accuracyM: 10, requirement: 'api-key' },
   { id: 'laternen', name: 'Smarte Laternen', category: 'urban', technology: 'Open-Data-Sensoren', accuracyM: 15, requirement: 'api-key' },
   { id: 'paketstationen', name: 'Paketstationen', category: 'urban', technology: 'DHL/Amazon-API', accuracyM: 5, requirement: 'api-key' },
@@ -132,6 +138,15 @@ export function detectSourceAvailability(): SourceAvailability[] {
           sourceId: def.id,
           available: Boolean(win.AudioContext || win.webkitAudioContext),
           reason: 'AudioContext verfügbar',
+        };
+      case 'ckan':
+        return {
+          sourceId: def.id,
+          available: typeof fetch === 'function',
+          reason:
+            typeof fetch === 'function'
+              ? 'CKAN-Portal keylos abrufbar (URL konfigurierbar)'
+              : 'fetch nicht verfügbar',
         };
       default:
         return { sourceId: def.id, available: false, reason: 'Unbekannte Quelle' };

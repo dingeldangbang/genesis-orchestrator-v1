@@ -93,11 +93,53 @@ export async function playChirp(options: ChirpOptions = {}): Promise<ActionResul
   }
 }
 
+const LAST_ACTION_KEY = 'rollerguard.lastaction';
+
+function loadLastActions(): Record<string, DeviceActionRequest> {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(LAST_ACTION_KEY);
+    return raw === null ? {} : (JSON.parse(raw) as Record<string, DeviceActionRequest>);
+  } catch {
+    return {};
+  }
+}
+
+/** Merkt die letzte Aktion pro Gerät (für Resend laut Skizze). */
+export function recordLastAction(action: DeviceActionRequest): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const table = loadLastActions();
+    table[action.deviceId] = action;
+    window.localStorage.setItem(LAST_ACTION_KEY, JSON.stringify(table));
+  } catch {
+    /* ignorieren */
+  }
+}
+
+export function lastActionFor(deviceId: string): DeviceActionRequest | null {
+  return loadLastActions()[deviceId] ?? null;
+}
+
+/** Sendet die letzte Aktion des Geräts erneut (ehrlich: ohne Historie keine Aktion). */
+export async function resendLastAction(deviceId: string): Promise<ActionResult> {
+  const last = lastActionFor(deviceId);
+  if (!last) {
+    return {
+      success: false,
+      detail: 'Keine frühere Aktion für dieses Gerät vorhanden – nichts zu resend',
+      executedBy: 'native-required',
+    };
+  }
+  return executeAction(last);
+}
+
 /**
  * Führt eine Geräte-Aktion aus. Chirp/Alarm laufen real über WebAudio;
  * alle Hardware-Aktionen melden ehrlich die native Anforderung.
  */
 export async function executeAction(action: DeviceActionRequest): Promise<ActionResult> {
+  recordLastAction(action);
   switch (action.type) {
     case 'chirp':
       return playChirp({ durationMs: 400, repeats: 1 });

@@ -18,8 +18,44 @@ import { patternLearner, type TemporalPattern } from '../lib/rollerguard/pattern
 import { checkInLog, readNfcTag, webNfcAvailable } from '../lib/rollerguard/checkin';
 import { listenForChirp, type AcousticResult } from '../lib/rollerguard/acoustic';
 import { osmTileXY } from '../lib/spatial/geo';
+import {
+  urbanSourceStatus,
+  recordBreadcrumb,
+  listTrail,
+  clearTrail,
+  resolveTrail,
+  triangulateBeacons,
+  rssiToDistance,
+  queryCkanPortal,
+  type Breadcrumb,
+  type ResolvedBreadcrumb,
+  type BeaconSighting,
+  type TriangulationResult,
+  type CkanQueryResult,
+} from '../lib/rollerguard/urban';
+import {
+  channelStatus,
+  scanMagnetometer,
+  extractVisualSignature,
+  registerSearchPattern,
+  listSearchPatterns,
+  matchVisualPattern,
+  type MagneticScanResult,
+  type SearchPattern,
+} from '../lib/rollerguard/channels';
+import {
+  evaluateQuality,
+  twoFactor,
+  securityManager,
+  planDispatch,
+  longTermMemory,
+  scoreEngagement,
+  type QualityEvaluation,
+  type DispatchPlan,
+} from '../lib/rollerguard/engine';
+import { resendLastAction } from '../lib/rollerguard/actions';
 
-type Tab = 'dashboard' | 'galerie' | 'karte' | 'agent' | 'log' | 'knoten';
+type Tab = 'dashboard' | 'galerie' | 'karte' | 'agent' | 'knoten' | 'kanaele' | 'log';
 
 /** Welt-Pixel-Koordinaten (Web-Mercator) für OSM-Tiles. */
 function worldPixel(lat: number, lng: number, zoom: number): { x: number; y: number } {
@@ -198,6 +234,156 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
     refresh();
   }, [refresh]);
 
+  // ── Netzwerkgeräte (vom Netzwerk erkannte Geräte → Whitelist) ──
+  const [netDevices, setNetDevices] = useState<Array<{ id: string; name?: string }>>([]);
+  const [netMsg, setNetMsg] = useState<string | null>(null);
+
+  const scanNetworkDevices = useCallback(async () => {
+    setNetMsg(null);
+    const nav: any = typeof navigator !== 'undefined' ? navigator : {};
+    if (!nav.bluetooth || typeof nav.bluetooth.getDevices !== 'function') {
+      setNetMsg('Web Bluetooth nicht verfügbar – native Brücke erforderlich');
+      return;
+    }
+    try {
+      const devs: any[] = await nav.bluetooth.getDevices();
+      setNetDevices(devs.map((d, i) => ({ id: String(d.id ?? i), name: d.name || undefined })));
+      setNetMsg(
+        devs.length === 0
+          ? 'Keine gekoppelten BLE-Geräte sichtbar – erst Pairing am Gerät durchführen'
+          : `${devs.length} gekoppelte(s) BLE-Gerät(e) sichtbar`,
+      );
+    } catch (e) {
+      setNetMsg(`Scan-Fehler: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
+
+  // ── Kanäle & Engine ──
+  const [urbanStatus] = useState(urbanSourceStatus());
+  const [chanStatus] = useState(channelStatus());
+  const [trail, setTrail] = useState<Breadcrumb[]>(listTrail());
+  const [crumbBssid, setCrumbBssid] = useState('');
+  const [crumbLabel, setCrumbLabel] = useState('');
+  const [resolvedTrail, setResolvedTrail] = useState<ResolvedBreadcrumb[]>([]);
+  const [sightings, setSightings] = useState<BeaconSighting[]>([]);
+  const [sightLat, setSightLat] = useState('');
+  const [sightLng, setSightLng] = useState('');
+  const [sightRssi, setSightRssi] = useState('');
+  const [triResult, setTriResult] = useState<TriangulationResult | null>(null);
+  const [ckanUrl, setCkanUrl] = useState('https://daten.berlin.de');
+  const [ckanQuery, setCkanQuery] = useState('sensoren');
+  const [ckanResult, setCkanResult] = useState<CkanQueryResult | null>(null);
+  const [ckanBusy, setCkanBusy] = useState(false);
+  const [magResult, setMagResult] = useState<MagneticScanResult | null>(null);
+  const [magBusy, setMagBusy] = useState(false);
+  const [visPatterns, setVisPatterns] = useState<SearchPattern[]>(listSearchPatterns());
+  const [visMsg, setVisMsg] = useState<string | null>(null);
+  const [quality, setQuality] = useState<QualityEvaluation | null>(null);
+  const [tfaPending, setTfaPending] = useState<{ actionId: string; code: string } | null>(null);
+  const [tfaInput, setTfaInput] = useState('');
+  const [tfaMsg, setTfaMsg] = useState<string | null>(null);
+  const [secState, setSecState] = useState(securityManager.state());
+  const [claimInput, setClaimInput] = useState('');
+  const [secMsg, setSecMsg] = useState<string | null>(null);
+  const [dispatchInput, setDispatchInput] = useState('');
+  const [dispatchPlanState, setDispatchPlanState] = useState<DispatchPlan | null>(null);
+
+  const addCrumb = useCallback(() => {
+    if (!crumbBssid.trim()) return;
+    recordBreadcrumb(crumbBssid, crumbLabel || 'Hotspot');
+    setTrail(listTrail());
+    setCrumbBssid('');
+    setCrumbLabel('');
+  }, [crumbBssid, crumbLabel]);
+
+  const runResolveTrail = useCallback(async () => {
+    setResolvedTrail(await resolveTrail());
+  }, []);
+
+  const addSighting = useCallback(() => {
+    const lat = Number(sightLat.replace(',', '.'));
+    const lng = Number(sightLng.replace(',', '.'));
+    const rssi = Number(sightRssi);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(rssi)) return;
+    setSightings((prev) => [...prev, { lat, lng, rssi }]);
+    setSightLat('');
+    setSightLng('');
+    setSightRssi('');
+    setTriResult(null);
+  }, [sightLat, sightLng, sightRssi]);
+
+  const runCkan = useCallback(async () => {
+    setCkanBusy(true);
+    setCkanResult(null);
+    const res = await queryCkanPortal(ckanUrl, ckanQuery);
+    setCkanResult(res);
+    setCkanBusy(false);
+  }, [ckanUrl, ckanQuery]);
+
+  const runMag = useCallback(async () => {
+    setMagBusy(true);
+    setMagResult(null);
+    const res = await scanMagnetometer(3000);
+    setMagResult(res);
+    setMagBusy(false);
+  }, []);
+
+  const readAsDataUrl = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Datei nicht lesbar'));
+      reader.readAsDataURL(file);
+    });
+
+  const registerPatternFile = useCallback(async (file: File) => {
+    setVisMsg(null);
+    try {
+      const url = await readAsDataUrl(file);
+      const signature = await extractVisualSignature(url);
+      const pattern = registerSearchPattern(file.name, signature);
+      setVisPatterns(listSearchPatterns());
+      setVisMsg(`✅ Suchmuster „${pattern.label}“ registriert (Schwellwert ${pattern.threshold})`);
+    } catch (e) {
+      setVisMsg(`❌ ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
+
+  const matchPatternFile = useCallback(
+    async (file: File) => {
+      setVisMsg(null);
+      if (visPatterns.length === 0) {
+        setVisMsg('❌ Erst ein Suchmuster registrieren');
+        return;
+      }
+      try {
+        const url = await readAsDataUrl(file);
+        const res = await matchVisualPattern(url, visPatterns[visPatterns.length - 1].id);
+        setVisMsg(res.ok ? `${res.match ? '✅' : '❌'} ${res.detail} (${res.confidence})` : `❌ ${res.detail}`);
+      } catch (e) {
+        setVisMsg(`❌ ${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+    [visPatterns],
+  );
+
+  const runQuality = useCallback(() => {
+    const results = Object.values(lastResults);
+    if (results.length === 0) {
+      setQuality(null);
+      setTfaMsg('ℹ️ Erst eine Suche ausführen (Galerie oder Agent), dann QualityGate bewerten');
+      return;
+    }
+    setQuality(evaluateQuality(results[results.length - 1]));
+  }, [lastResults]);
+
+  const runResend = useCallback(async (device: WhitelistDevice) => {
+    const result = await resendLastAction(device.id);
+    logTrace.log('action', `${device.icon} ${device.shortName}: Resend → ${result.detail}`, device.id);
+    setActionMsg(`${device.shortName} Resend: ${result.detail}`);
+    refresh();
+  }, [refresh]);
+
   const availability = useMemo(() => detectSourceAvailability(), []);
 
   const inputCls =
@@ -258,6 +444,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
             ['karte', '🗺️ Karte'],
             ['agent', '🧠 Agent'],
             ['knoten', '🌐 Knoten & Muster'],
+            ['kanaele', '🛰️ Kanäle & Engine'],
             ['log', '📜 Log-Trace'],
           ] as Array<[Tab, string]>).map(([t, label]) => (
             <button
@@ -333,6 +520,33 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
                 })}
               </div>
             </div>
+
+            <div className="glass-card p-4 md:col-span-2 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-black text-white">📶 Vom Netzwerk erkannte Geräte (Skizze: „vom Netzwerk erfasste Geräte“)</div>
+                <button onClick={() => void scanNetworkDevices()} className={btnCls}>📶 Scan gekoppelter Geräte</button>
+              </div>
+              {netMsg && <div className="text-[10px] font-mono text-orange-200">{netMsg}</div>}
+              {netDevices.length > 0 && (
+                <div className="grid md:grid-cols-2 gap-1.5">
+                  {netDevices.map((d) => (
+                    <div key={d.id} className="flex items-center gap-2 bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono">
+                      <span className="text-slate-200 font-bold truncate">{d.name ?? d.id}</span>
+                      <button
+                        onClick={() => {
+                          whitelistStore.add({ shortName: d.name ?? d.id.slice(0, 8), icon: '📱', mac: d.id });
+                          setNetDevices((prev) => prev.filter((x) => x.id !== d.id));
+                          refresh();
+                        }}
+                        className="ml-auto px-2 py-0.5 rounded-lg bg-emerald-700 text-white font-bold hover:brightness-110 transition"
+                      >
+                        ➕ Whitelist
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -407,6 +621,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
                         <button onClick={() => void runAction(d, 'send_message')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">💬 Nachricht</button>
                         <button onClick={() => void runAction(d, 'motor_off')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">⚙ Motor aus</button>
                         <button onClick={() => void runAction(d, 'battery_disconnect')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">🔋 Batterie trennen</button>
+                        <button onClick={() => void runResend(d)} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">📤 Resend (letzte Aktion)</button>
                       </div>
                       {actionMsg && <div className="mt-2 text-[10px] font-mono text-orange-200">{actionMsg}</div>}
                     </div>
@@ -685,6 +900,248 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
                         <span className="text-slate-200">{c.tagId}</span>
                         <span className="text-slate-500">@ {c.station}</span>
                       </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── KANÄLE & ENGINE ── */}
+        {tab === 'kanaele' && (
+          <div className="grid md:grid-cols-2 gap-4">
+            {/* Urbane Infrastruktur */}
+            <div className="glass-card p-4 space-y-3">
+              <div className="text-xs font-black text-white">🏙️ Urbane Infrastruktur (Urban/Urban+ Agent)</div>
+              <div className="space-y-1 max-h-48 overflow-y-auto">
+                {urbanStatus.map((u) => (
+                  <div key={u.id} className="bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-200 font-bold">{u.name}</span>
+                      <span className={u.available ? 'text-emerald-300 ml-auto' : 'text-amber-300 ml-auto'}>{u.statusLabel}</span>
+                    </div>
+                    <div className="text-slate-500">Passiv: {u.passiveSources.join(' · ')}</div>
+                    <div className="text-slate-600">±{u.accuracyM} m · {u.requirementDetail}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Brotkrumen-Spur */}
+              <div className="pt-2 border-t border-white/10 space-y-2">
+                <div className="text-xs font-black text-white">🍞 Digitale Brotkrumen-Spur (BSSID-Log)</div>
+                <div className="flex gap-2">
+                  <input value={crumbBssid} onChange={(e) => setCrumbBssid(e.target.value)} placeholder="BSSID AA:BB:CC:DD:EE:FF" className={inputCls} />
+                  <input value={crumbLabel} onChange={(e) => setCrumbLabel(e.target.value)} placeholder="Label (z.B. Hbf Hotspot)" className={inputCls} />
+                  <button onClick={addCrumb} className={btnCls}>＋</button>
+                </div>
+                {trail.length > 0 && (
+                  <div className="space-y-1 max-h-24 overflow-y-auto">
+                    {trail.slice(-6).map((c, i) => (
+                      <div key={i} className="text-[10px] font-mono text-slate-300 bg-[#020617]/70 rounded px-2 py-1">
+                        {new Date(c.time).toLocaleTimeString('de-DE')} · {c.bssid} · {c.label}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <button onClick={() => void runResolveTrail()} disabled={trail.length === 0} className={btnCls}>🔍 Trail auflösen (OUI echt, WiGle=Key)</button>
+                  <button onClick={() => { clearTrail(); setTrail([]); setResolvedTrail([]); }} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">🗑</button>
+                </div>
+                {resolvedTrail.length > 0 && (
+                  <div className="space-y-1 max-h-24 overflow-y-auto">
+                    {resolvedTrail.map((r, i) => (
+                      <div key={i} className="text-[10px] font-mono text-slate-400 bg-[#020617]/70 rounded px-2 py-1">{r.bssid}: {r.detail}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Beacon-Triangulation */}
+              <div className="pt-2 border-t border-white/10 space-y-2">
+                <div className="text-xs font-black text-white">🏬 iBeacon/RSSI-Triangulation (echte Berechnung)</div>
+                <div className="flex gap-2">
+                  <input value={sightLat} onChange={(e) => setSightLat(e.target.value)} placeholder="Lat" className={inputCls} />
+                  <input value={sightLng} onChange={(e) => setSightLng(e.target.value)} placeholder="Lng" className={inputCls} />
+                  <input value={sightRssi} onChange={(e) => setSightRssi(e.target.value)} placeholder="RSSI dBm" className={inputCls} />
+                  <button onClick={addSighting} className={btnCls}>＋</button>
+                </div>
+                {sightings.length > 0 && (
+                  <div className="text-[10px] font-mono text-slate-400">
+                    {sightings.length} Sichtung(en): {sightings.map((s) => `(${s.lat},${s.lng} ≈${rssiToDistance(s.rssi)} m)`).join(' ')}
+                  </div>
+                )}
+                <button onClick={() => setTriResult(triangulateBeacons(sightings))} disabled={sightings.length === 0} className={btnCls}>📐 Berechnen</button>
+                {triResult && (
+                  <div className="text-[10px] font-mono text-emerald-200">
+                    {triResult.ok
+                      ? `✔ ${triResult.detail} → ${triResult.lat}, ${triResult.lng} (±${triResult.estimatedAccuracyM} m)`
+                      : triResult.detail}
+                  </div>
+                )}
+              </div>
+
+              {/* CKAN Open Data */}
+              <div className="pt-2 border-t border-white/10 space-y-2">
+                <div className="text-xs font-black text-white">🗂️ CKAN Open Data (keylos, echter Abruf)</div>
+                <div className="flex gap-2">
+                  <input value={ckanUrl} onChange={(e) => setCkanUrl(e.target.value)} placeholder="Portal-URL" className={inputCls} />
+                  <input value={ckanQuery} onChange={(e) => setCkanQuery(e.target.value)} placeholder="Suchbegriff" className={inputCls} />
+                  <button onClick={() => void runCkan()} disabled={ckanBusy} className={btnCls}>{ckanBusy ? '…' : 'Abrufen'}</button>
+                </div>
+                {ckanResult && (
+                  <div className="text-[10px] font-mono space-y-1">
+                    {ckanResult.ok ? (
+                      <>
+                        <div className="text-emerald-300">✔ {ckanResult.count} Datensätze auf {ckanResult.portal}</div>
+                        {ckanResult.datasets?.map((d, i) => (
+                          <div key={i} className="text-slate-400 truncate">· {d.title || d.name}</div>
+                        ))}
+                      </>
+                    ) : (
+                      <div className="text-amber-300">✘ {ckanResult.error}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Universelle Kanäle + Engine */}
+            <div className="glass-card p-4 space-y-3">
+              <div className="text-xs font-black text-white">🛰️ Universelle Kanäle (optisch/magnetisch/Sub-GHz/Satellit)</div>
+              <div className="space-y-1 max-h-40 overflow-y-auto">
+                {chanStatus.map((c) => (
+                  <div key={c.id} className="flex items-center gap-2 bg-[#020617]/70 border border-white/5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono">
+                    <span className={c.available ? 'text-emerald-300' : 'text-slate-500'}>{c.available ? '✔' : '○'}</span>
+                    <span className="text-slate-200 font-bold">{c.name}</span>
+                    <span className="text-slate-500 ml-auto text-right">{c.statusLabel}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex gap-2">
+                <button onClick={() => void runMag()} disabled={magBusy} className={btnCls}>{magBusy ? 'messe…' : '🧲 Magnetometer-Scan (3 s)'}</button>
+              </div>
+              {magResult && (
+                <div className="text-[10px] font-mono text-slate-300">
+                  {magResult.ok
+                    ? `${magResult.detail} · Basis ${magResult.baselineMicroTesla} µT · ${magResult.samples} Samples`
+                    : `○ ${magResult.detail}`}
+                </div>
+              )}
+
+              {/* Visuelle Merkmalsanalyse */}
+              <div className="pt-2 border-t border-white/10 space-y-2">
+                <div className="text-xs font-black text-white">🧬 Visuelle Merkmalsanalyse (HSV+LBP, Kosinus ≥ 0.75)</div>
+                <div className="flex flex-wrap gap-2 items-center">
+                  <label className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition cursor-pointer">
+                    🖼️ Muster registrieren
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void registerPatternFile(f); e.currentTarget.value = ''; }} />
+                  </label>
+                  <label className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition cursor-pointer">
+                    🔍 Bild abgleichen
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void matchPatternFile(f); e.currentTarget.value = ''; }} />
+                  </label>
+                </div>
+                {visMsg && <div className="text-[10px] font-mono text-orange-200">{visMsg}</div>}
+                {visPatterns.length > 0 && (
+                  <div className="text-[10px] font-mono text-slate-500">
+                    Muster: {visPatterns.map((p) => p.label).join(', ')}
+                  </div>
+                )}
+              </div>
+
+              {/* Engine */}
+              <div className="pt-2 border-t border-white/10 space-y-2">
+                <div className="text-xs font-black text-white">🧠 Agent-Engine (QualityGate · 2FA · Security · Dispatcher)</div>
+                <button onClick={runQuality} className={btnCls}>🛡️ QualityGate für letzten Suchlauf</button>
+                {quality && (
+                  <div className="text-[10px] font-mono space-y-0.5 text-slate-300">
+                    <div>source {quality.metrics.source_quality} · verification {quality.metrics.verification} · coverage {quality.metrics.coverage} · agreement {quality.metrics.agreement} · recency {quality.metrics.recency}</div>
+                    <div className={quality.passed ? 'text-emerald-300' : 'text-amber-300'}>
+                      CI {quality.ci} (≥0.80: {quality.tier2Passed ? '✔' : '✘'}) · Tier-1: {quality.tier1Passed ? '✔' : '✘'} → {quality.passed ? 'BESTANDEN' : 'NICHT BESTANDEN'}
+                    </div>
+                  </div>
+                )}
+                {tfaMsg && <div className="text-[10px] font-mono text-orange-200">{tfaMsg}</div>}
+
+                <div className="flex gap-2 items-center">
+                  <button
+                    onClick={() => {
+                      const p = twoFactor.request('sicherheitskritische Aktion');
+                      setTfaPending({ actionId: p.actionId, code: p.code });
+                      setTfaMsg(`2FA angefordert – Code lokal zugestellt (${p.code}); Zustellung an Admin-Knoten über Mesh/native Brücke erforderlich`);
+                    }}
+                    className={btnCls}
+                  >
+                    🔐 2FA anfordern
+                  </button>
+                  {tfaPending && (
+                    <>
+                      <input value={tfaInput} onChange={(e) => setTfaInput(e.target.value)} placeholder="Code" className={inputCls} />
+                      <button
+                        onClick={() => {
+                          const r = twoFactor.confirm(tfaPending.actionId, tfaInput);
+                          setTfaMsg(r.detail);
+                          if (r.ok) { setTfaPending(null); setTfaInput(''); }
+                        }}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-700 text-white hover:brightness-110 transition"
+                      >
+                        Bestätigen
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex gap-2 items-center">
+                  <input value={claimInput} onChange={(e) => setClaimInput(e.target.value)} placeholder="Knoten-ID (Admin-Claim)" className={inputCls} />
+                  <button
+                    onClick={() => {
+                      const r = securityManager.claimAdmin(claimInput || 'node_local');
+                      setSecMsg(r.detail);
+                      setSecState(securityManager.state());
+                    }}
+                    className={btnCls}
+                  >
+                    🛡️ Admin-Claim
+                  </button>
+                </div>
+                <div className="text-[10px] font-mono text-slate-500">
+                  Bootstrap: {secState.bootstrapMode ? 'offen (Claim möglich)' : 'beendet'} · Admins: {secState.admins.length > 0 ? secState.admins.join(', ') : '–'} · config_update für „{claimInput || '?'}“: {securityManager.isAuthorized(claimInput || '?', 'config_update') ? 'autorisiert' : 'nicht autorisiert'}
+                </div>
+                {secMsg && <div className="text-[10px] font-mono text-orange-200">{secMsg}</div>}
+
+                <div className="space-y-1">
+                  <input value={dispatchInput} onChange={(e) => setDispatchInput(e.target.value)} placeholder="Nachricht für Dispatch-Plan (Chunking/Rate-Limit)" className={inputCls} />
+                  <button
+                    onClick={() => {
+                      const msg = dispatchInput.trim() || 'Dies ist eine längere Testnachricht für den ActionDispatcher. Sie wird an Satzgrenzen in Blöcke von maximal 200 Zeichen zerlegt. Zwischen den Chunks gilt das Rate-Limit von 5 Sekunden für Direktnachrichten.';
+                      setDispatchPlanState(planDispatch(msg, 'dm'));
+                    }}
+                    className={btnCls}
+                  >
+                    📨 Dispatch-Plan (Chunking + Rate-Limit)
+                  </button>
+                  {dispatchPlanState && (
+                    <div className="text-[10px] font-mono text-slate-400 space-y-0.5">
+                      <div>{dispatchPlanState.chunks.length} Chunk(s), Offsets {dispatchPlanState.offsetsSec.join('/')} s (DM 5 s / Broadcast 15 s)</div>
+                      {dispatchPlanState.chunks.map((c, i) => (
+                        <div key={i} className="truncate">#{i + 1}: {c}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {events.length > 0 && (
+                  <div className="text-[10px] font-mono text-slate-500">
+                    Engagement (letztes Ereignis „{events[0].type}“): Relevanz {scoreEngagement(events[0]).relevance} · Dringlichkeit {scoreEngagement(events[0]).urgency} → {scoreEngagement(events[0]).engage ? `handeln: ${scoreEngagement(events[0]).suggestedAction}` : 'keine autonome Aktion'}
+                  </div>
+                )}
+                {longTermMemory.all().length > 0 && (
+                  <div className="text-[10px] font-mono text-slate-500 space-y-0.5">
+                    <div className="font-bold text-slate-400">Langzeitgedächtnis (Geräteprofile):</div>
+                    {longTermMemory.all().map((p) => (
+                      <div key={p.deviceId}>· {p.deviceId}: {p.sightings} Funde / {p.misses} Fehlläufe · typisch: {Object.keys(p.typicalSources).join('+') || '–'}</div>
                     ))}
                   </div>
                 )}
