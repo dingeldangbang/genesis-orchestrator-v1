@@ -6,8 +6,16 @@ export interface PairedDevice {
   id: string;
   name: string;
   method: 'qr' | 'ble' | 'nfc' | 'wifi';
-  rssi: number;
+  /** null = keine echte Signalstärke verfügbar (z. B. QR-Kopplung) */
+  rssi: number | null;
   boundAt: string;
+}
+
+/** Stabile ID aus Kopplungsinhalt (echter Hash, keine Zufalls-ID). */
+function hashId(input: string): string {
+  let h = 0;
+  for (let i = 0; i < input.length; i++) h = (h * 31 + input.charCodeAt(i)) | 0;
+  return Math.abs(h).toString(36);
 }
 
 export default function PairingPanel({ onBind }: { onBind: (device: PairedDevice) => void }) {
@@ -43,12 +51,13 @@ export default function PairingPanel({ onBind }: { onBind: (device: PairedDevice
           (decodedText: string) => {
             setScanResult(decodedText);
             setStatusMsg('QR erkannt — Bindung wird durchgeführt');
-            // Simulate binding
+            // Echte Bindung aus dem QR-Inhalt (keine erfundenen Daten;
+            // QR trägt keine Signalstärke → rssi bleibt ehrlich null)
             onBind({
-              id: 'bound-' + Date.now(),
-              name: 'BoundClient-' + decodedText.slice(0, 8),
+              id: 'qr-' + hashId(decodedText),
+              name: decodedText.slice(0, 24),
               method: 'qr',
-              rssi: -55,
+              rssi: null,
               boundAt: new Date().toISOString(),
             });
             setScanningQR(false); // schließen
@@ -69,17 +78,63 @@ export default function PairingPanel({ onBind }: { onBind: (device: PairedDevice
 
   const bindMethod = (method: 'ble' | 'nfc' | 'wifi') => {
     setPairingMethod(method);
-    setStatusMsg(method === 'ble' ? 'BLE-Scan läuft — Geräte suchen' : method === 'nfc' ? 'NFC-Token lesen — bitte halten' : 'WiFi-AP erkennen — Verbindungsaufbau');
-    setTimeout(() => {
-      onBind({
-        id: 'bound-' + Date.now(),
-        name: method === 'ble' ? 'BLE-Client-' + Math.floor(Math.random()*100) : method === 'nfc' ? 'NFC-Token-' + Math.floor(Math.random()*100) : 'WiFi-Node-' + Math.floor(Math.random()*100),
-        method,
-        rssi: -62 + Math.floor(Math.random() * 20),
-        boundAt: new Date().toISOString(),
-      });
-      setStatusMsg('Kopplung erfolgreich — Gerät gebunden');
-    }, 1200);
+
+    if (method === 'ble') {
+      const nav = navigator as any;
+      if (!nav.bluetooth) {
+        setStatusMsg('❌ Web Bluetooth in dieser Laufzeit nicht verfügbar — Kopplung erfordert die native UHAL-Brücke.');
+        return;
+      }
+      setStatusMsg('BLE-Geräteauswahl öffnen (Benutzer-Geste)…');
+      nav.bluetooth
+        .requestDevice({ acceptAllDevices: true, optionalServices: ['battery_service', 'device_information'] })
+        .then((device: any) => {
+          onBind({
+            id: 'ble-' + hashId(device.id ?? device.name ?? String(Date.now())),
+            name: device.name || 'BLE-Gerät',
+            method: 'ble',
+            rssi: null, // Web Bluetooth liefert kein RSSI ohne Werbung
+            boundAt: new Date().toISOString(),
+          });
+          setStatusMsg('Kopplung erfolgreich — Gerät gebunden');
+        })
+        .catch(() => setStatusMsg('BLE-Auswahl abgebrochen oder fehlgeschlagen.'));
+      return;
+    }
+
+    if (method === 'nfc') {
+      const win = window as any;
+      if (!win.NDEFReader) {
+        setStatusMsg('❌ WebNFC in dieser Laufzeit nicht verfügbar — NFC erfordert die native UHAL-Brücke.');
+        return;
+      }
+      setStatusMsg('NFC-Token lesen — bitte Token an das Gerät halten…');
+      try {
+        const reader = new win.NDEFReader();
+        reader
+          .scan()
+          .then(() => {
+            reader.onreading = (event: any) => {
+              const serial = event.serialNumber ?? event.message?.records?.[0]?.data ?? 'nfc-token';
+              onBind({
+                id: 'nfc-' + hashId(String(serial)),
+                name: 'NFC-Token-' + String(serial).slice(0, 8),
+                method: 'nfc',
+                rssi: null,
+                boundAt: new Date().toISOString(),
+              });
+              setStatusMsg('Kopplung erfolgreich — NFC-Token gebunden');
+            };
+          })
+          .catch(() => setStatusMsg('NFC-Scan fehlgeschlagen — Berechtigung prüfen.'));
+      } catch {
+        setStatusMsg('NFC-Scan nicht möglich.');
+      }
+      return;
+    }
+
+    // WiFi: Browser kann kein WLAN pairen → ehrliche native Anforderung
+    setStatusMsg('❌ WiFi-Kopplung ist im WebView nicht möglich — erfordert die native UHAL-Brücke (com.uhal.hardware).');
   };
 
   return (

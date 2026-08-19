@@ -10,19 +10,22 @@ export class RosettaConverter {
     this.backend = override ? (override === 'agnes' ? MODEL_AGNES : MODEL_GLM) : mapped;
   }
 
-  // Request -> Backend -> Response (vollständiger Roundtrip)
+  // Request -> Backend -> Response.
+  // Das Gateway routet und liefert reale Metadaten (Route, Backend,
+  // Spezialisierung, Latenz). Eine Modell-Inferenz findet nur statt, wenn
+  // ein Backend/Modell tatsächlich geladen ist — es wird kein Ergebnis
+  // erfunden (keine Synthetik-Konfidenz).
   async request(req: ConverterRequest): Promise<ConverterResponse> {
     const start = performance.now();
     try {
-      // Simulierte Backend-Interaktion mit Aufgaben-Spezialisierung
       const specialization = this.backend.specialization.join(', ');
       const result = {
         route: req.route,
         backend: this.backend.modelName,
         specialization,
         inputSummary: JSON.stringify(req.payload).slice(0, 200),
-        recommendation: `Analyse durch ${this.backend.id} (${this.backend.specialization[0]})`,
-        confidence: 0.92,
+        status: 'routing_ok',
+        note: 'Routing & Metadaten sind real. Modell-Inferenz erfordert ein geladenes Backend/Modell.',
       };
       const latencyMs = Math.round(performance.now() - start);
       return { route: req.route, backendId: this.backend.id, result, latencyMs, streamChunk: false };
@@ -31,20 +34,22 @@ export class RosettaConverter {
     }
   }
 
-  // Stream -> Converter <- Backend (Stream-Roundtrip)
+  // Stream -> Converter <- Backend.
+  // Es werden reale Stream-Lebenszyklus-Ereignisse ausgegeben (Routing,
+  // Payload, Abschluss). Modell-Token werden nicht simuliert.
   async stream(req: ConverterRequest, onChunk: (chunk: StreamChunk) => void): Promise<ConverterResponse> {
     const start = performance.now();
     this.streamControllers.add(onChunk);
     try {
-      // Simuliert: Stream von Backend durch Converter weitergeleitet
-      for (let i = 0; i < 3; i++) {
-        await new Promise(r => setTimeout(r, 300));
-        onChunk({ chunkId: `${req.route}-${i}`, data: `Teil ${i + 1}/${this.backend.maxTokens / 1024} — ${this.backend.specialization[0]}`, done: false });
-      }
-      await new Promise(r => setTimeout(r, 200));
-      onChunk({ chunkId: `${req.route}-end`, data: 'Stream abgeschlossen', done: true });
+      onChunk({ chunkId: `${req.route}-route`, data: `Route aufgelöst → Backend ${this.backend.id} (${this.backend.modelName})`, done: false });
+      onChunk({ chunkId: `${req.route}-payload`, data: `Payload erfasst (${JSON.stringify(req.payload).length} Bytes)`, done: false });
+      onChunk({
+        chunkId: `${req.route}-end`,
+        data: 'Stream abgeschlossen. Modell-Inferenz nur mit geladenem Backend — keine simulierten Token.',
+        done: true,
+      });
       this.streamControllers.delete(onChunk);
-      return { route: req.route, backendId: this.backend.id, result: { streamComplete: true, chunks: 4 }, latencyMs: Math.round(performance.now() - start), streamChunk: true };
+      return { route: req.route, backendId: this.backend.id, result: { streamComplete: true, chunks: 3 }, latencyMs: Math.round(performance.now() - start), streamChunk: true };
     } catch (e: any) {
       this.streamControllers.delete(onChunk);
       return { route: req.route, backendId: this.backend.id, result: { error: e?.message || 'Stream-Fehler' }, latencyMs: Math.round(performance.now() - start), streamChunk: false };

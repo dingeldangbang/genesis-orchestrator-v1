@@ -1,0 +1,60 @@
+# UHAL Automotive OS – Flutter-Integration (Referenz)
+
+Diese Dateien sind die **Flutter-Seite** der Integration
+„UHAL Automotive OS × AgentDock“ (E-Mobility Service Werkstatt,
+Honeywell CT45P-X0N, Android 11). Sie gehören in das separate
+UHAL-Flutter-Projekt und werden in diesem Repository nur als
+Referenz/Vertrag mit versioniert — der Build dieses Repositories
+(React + Vite + Capacitor → APK) kompiliert sie nicht.
+
+## Dateien
+
+| Datei (Zielpfad im UHAL-Projekt) | Zweck |
+|---|---|
+| `lib/features/ai_agent/data/datasources/agentdock_bridge.dart` | MethodChannel-Bridge `com.uhal.agentdock` |
+| `lib/features/ai_agent/presentation/providers/agentdock_provider.dart` | Riverpod-Provider/Notifier/Use-Cases |
+| `lib/features/ai_agent/presentation/pages/agentdock_screen.dart` | AgentDock-UI (Fahrzeug-, Workflow-Auswahl) |
+| `lib/core/hardware/hardware_bridge.dart` | MethodChannel-Bridge `com.uhal.hardware` (BLE/USB/CAN/WiFi/NFC/ADB/mDNS) |
+| `lib/core/hardware/hardware_provider.dart` | Riverpod-Provider für Hardware-Zugriff |
+
+## Voraussetzungen im UHAL-Projekt
+
+- `flutter_riverpod`
+- `lib/core/utils/logger.dart` mit `AppLogger`
+- `lib/app/theme/app_colors.dart` (`AppColors.primary/success/error`)
+- `lib/app/theme/app_dimensions.dart` (`AppDimens.sm/md/lg/radiusSm`)
+
+## MethodChannel-Vertrag
+
+Die Web-APK dieses Repositories implementiert dieselbe API in
+TypeScript (`src/lib/agentdock/AgentDock.ts`), d. h. beide Plattformen
+teilen einen Vertrag:
+
+### `com.uhal.agentdock`
+
+| Methode | Argumente | Ergebnis |
+|---|---|---|
+| `executeNode` | `nodeType`, `command`, `parameters` | `{ success, data, error? }` |
+| `executeWorkflow` | `workflowName`, `parameters` | `{ success, workflow, results, ... }` |
+| `executeTool` | `toolName`, `parameters` | `{ success, data, error? }` |
+| `createSession` | `vehicleId`, `metadata` | `{ success, sessionId, ... }` |
+| `getSession` | `sessionId` | Session-Objekt |
+| `closeSession` | `sessionId` | `{ success }` |
+| `runEvaluation` | `agentId`, `evaluationType`, `parameters` | Evaluations-Report |
+
+### `com.uhal.hardware`
+
+BLE (`bleScan/bleConnect/bleDisconnect/bleReadCharacteristic/bleWriteCharacteristic/bleSubscribeNotifications`),
+USB (`usbList/usbConnect/usbDisconnect/usbRead/usbWrite`),
+CAN (`canListInterfaces/canConnect/canReadPid/canSendMessage`),
+WiFi (`wifiScan/wifiConnect/wifiDisconnect/wifiStatus`),
+NFC (`nfcReadTag/nfcWriteTag`), ADB (`adbConnect/adbDisconnect/adbShell/adbLogcat`),
+mDNS (`mdnsDiscover`) plus Callbacks `onHardwareStatus`, `onDeviceDiscovered`, `onTelemetry`.
+
+## Angepasste Stellen gegenüber der Ursprungsspezifikation
+
+1. `agentdock_provider.dart`: `AgentDockUseCases` ist lokal definiert
+   (kein separater `domain/usecases`-Import), damit die Datei eigenständig kompiliert.
+2. `agentdock_screen.dart`: `import 'dart:convert';` ergänzt (JsonEncoder).
+
+Details: [`../../docs/uhal-agentdock-integration.md`](../../docs/uhal-agentdock-integration.md)

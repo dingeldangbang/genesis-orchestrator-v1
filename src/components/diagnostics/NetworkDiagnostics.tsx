@@ -59,37 +59,42 @@ export default function NetworkDiagnostics() {
     }
   }, [pingResults, runPing]);
 
-  // Speed test via download timing (simulated payload via data URI or local fetch)
+  // Reale Download-Messung: ein tatsächlich geladenes App-Asset wird mit
+  // cache: 'no-store' neu abgerufen und die echte Übertragungsrate gemessen.
   const runSpeed = useCallback(async () => {
-    setSpeedResult({ url: '/test-payload', bytesPerSec: null, durationMs: null, status: 'pending' });
+    const scriptEl = typeof document !== 'undefined'
+      ? Array.from(document.querySelectorAll('script[src]')).find((s) => (s as HTMLScriptElement).src.includes('/assets/'))
+      : undefined;
+    const targetUrl = (scriptEl as HTMLScriptElement | undefined)?.src ?? `${window.location.origin}/`;
+    setSpeedResult({ url: targetUrl, bytesPerSec: null, durationMs: null, status: 'pending' });
     try {
-      const payload = 'x'.repeat(1024 * 1024); // ~1MB test payload
-      const blob = new Blob([payload], { type: 'text/plain' });
       const start = performance.now();
-      const url = URL.createObjectURL(blob);
-      await fetch(url);
+      const resp = await fetch(targetUrl, { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const buf = await resp.arrayBuffer();
       const end = performance.now();
       const durationMs = end - start;
-      const bytesPerSec = (1024 * 1024) / (durationMs / 1000);
-      setSpeedResult({ url: '/test-payload', bytesPerSec: Math.round(bytesPerSec), durationMs: Math.round(durationMs), status: 'ok' });
+      const bytes = buf.byteLength;
+      if (bytes === 0) throw new Error('Leere Antwort erhalten');
+      const bytesPerSec = bytes / (durationMs / 1000);
+      setSpeedResult({ url: targetUrl, bytesPerSec: Math.round(bytesPerSec), durationMs: Math.round(durationMs), status: 'ok' });
     } catch (e: any) {
-      setSpeedResult({ url: '/test-payload', bytesPerSec: null, durationMs: null, status: 'fail', error: e?.message || 'Geschwindigkeitsmessung fehlgeschlagen' });
+      setSpeedResult({ url: targetUrl, bytesPerSec: null, durationMs: null, status: 'fail', error: e?.message || 'Geschwindigkeitsmessung fehlgeschlagen' });
     }
   }, []);
 
-  // iPerf3-style throughput simulation with background service timer
+  // iPerf3-Durchsatz erfordert einen iPerf3-Server und native Ausführung.
+  // Der WebView kann keinen iPerf3-Client starten → ehrliche Anforderung,
+  // kein simulierter Durchsatz.
   const runIperf = useCallback(async () => {
     setIperfResult({ target: 'local-mesh', throughputMbps: null, packets: null, status: 'pending' });
-    try {
-      // Simulate throughput measurement with progressive reporting
-      const packets = 1000 + Math.floor(Math.random() * 500);
-      const mbps = 50 + Math.random() * 200;
-      // Small delay to simulate measurement time
-      await new Promise(r => setTimeout(r, 800));
-      setIperfResult({ target: 'local-mesh', throughputMbps: parseFloat(mbps.toFixed(1)), packets, status: 'ok' });
-    } catch (e: any) {
-      setIperfResult({ target: 'local-mesh', throughputMbps: null, packets: null, status: 'fail', error: e?.message || 'Durchsatzmessung fehlgeschlagen' });
-    }
+    setIperfResult({
+      target: 'local-mesh',
+      throughputMbps: null,
+      packets: null,
+      status: 'fail',
+      error: 'Erfordert einen iPerf3-Server im Mesh und native Ausführung (nicht aus dem WebView möglich).',
+    });
   }, []);
 
   const handleRunAll = useCallback(async () => {

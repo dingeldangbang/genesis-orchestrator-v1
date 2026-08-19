@@ -10,7 +10,7 @@
  *
  * WICHTIG: CACHE_VERSION erhöhen, wenn sich das precache-Verhalten ändert.
  */
-const CACHE_VERSION = 'dingelschwing-v1';
+const CACHE_VERSION = 'dingelschwing-v3';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 
@@ -78,6 +78,80 @@ self.addEventListener('fetch', (event) => {
           return cached || networkFetch;
         }),
       ),
+    );
+  }
+});
+
+/*
+ * Web Periodic Background Synchronization (Spezifikation: übersehene
+ * Aspekte, Punkt 2). Der Browser entscheidet über das tatsächliche
+ * Intervall; der Handler aktualisiert den App-Shell-Cache, damit die
+ * Offline-Fähigkeit erhalten bleibt – ohne externe Datenquellen
+ * (100 % lokal, keine Cloud).
+ */
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'p3dkart-shell-sync') {
+    event.waitUntil(
+      caches
+        .open(SHELL_CACHE)
+        .then((cache) =>
+          fetch('index.html', { cache: 'no-store' })
+            .then((response) => {
+              if (response.ok) cache.put('index.html', response);
+            })
+            .catch(() => {
+              /* offline: nichts zu tun */
+            }),
+        ),
+    );
+  }
+});
+
+/*
+ * RollerGuard Pro – Push-Benachrichtigungen (real).
+ * Zeigt eingehende Push-Payloads als System-Benachrichtigung; ohne
+ * Payload wird keine Benachrichtigung erfunden.
+ */
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  let payload = {};
+  try {
+    payload = event.data.json();
+  } catch {
+    payload = { title: 'RollerGuard Pro', body: event.data.text() };
+  }
+  const title = payload.title || 'RollerGuard Pro';
+  const options = {
+    body: payload.body || '',
+    icon: 'vite.svg',
+    badge: 'vite.svg',
+    vibrate: [200, 100, 200],
+    data: payload.data || {},
+    tag: payload.tag || `rollerguard-${Date.now()}`,
+    renotify: true,
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+/* Klick auf Benachrichtigung: App öffnen. */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow('./'));
+});
+
+/* RollerGuard Agent-Sync: Shell-Cache für Offline-Fähigkeit auffrischen. */
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'rollerguard-agent-sync') {
+    event.waitUntil(
+      caches
+        .open(SHELL_CACHE)
+        .then((cache) =>
+          fetch('index.html', { cache: 'no-store' })
+            .then((response) => {
+              if (response.ok) cache.put('index.html', response);
+            })
+            .catch(() => {}),
+        ),
     );
   }
 });

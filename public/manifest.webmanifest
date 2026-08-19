@@ -6,13 +6,30 @@
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#1e40af",
-  "description": "Chat-zentrierte Agenten-Steuerung für Netzwerk- und Systemadministration",
+  "description": "Netzwerk-Agent, UHAL-Werkstatt, 88P3dKart und RollerGuard Pro (universelle Ortung)",
   "icons": [
     {
       "src": "vite.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Suche",
+      "url": "./",
+      "description": "Gerät suchen (RollerGuard)"
+    },
+    {
+      "name": "Whitelist",
+      "url": "./",
+      "description": "Geräte verwalten"
+    },
+    {
+      "name": "Karte",
+      "url": "./",
+      "description": "OpenStreetMap-Fundpositionen"
     }
   ]
 }

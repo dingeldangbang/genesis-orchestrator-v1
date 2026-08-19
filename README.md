@@ -22,6 +22,122 @@ Die App enthält jetzt eine chat-zentrierte Agenten-Steuerung:
 
 ---
 
+## 🚗 UHAL Automotive OS × AgentDock (E-Mobility Werkstatt)
+
+Neu: vollständige AgentDock-Integration für UHAL Automotive OS
+(Honeywell CT45P-X0N, Android 11) — **Button „🚗 UHAL“** im Header.
+**Stand: ohne Mock/Demo/Simulation** — alle Funktionen aktiv, mit echten
+Plattform-APIs (Web Bluetooth, WebUSB, Netzwerk, Storage) und echter
+Persistenz; nur native Hardware (CAN/ADB/mDNS/HV) meldet die reale
+Anforderung statt Simulationsdaten.
+
+- **AgentDock Core (TypeScript):** Node-basierte Architektur mit UHAL
+  Hardware-/Diagnose-/Workshop-Nodes, Tools (BMS, CAN, BLE, USB, WiFi,
+  ADB, mDNS), Workflow-Engine (Batterie-Diagnose, HV-Sicherheitscheck,
+  Factory Reset mit echtem Token-Store, Kalibrierung), Session-Management
+  und Evaluations-Framework — in `src/lib/agentdock/`.
+- **Werkstatt-UI:** Fahrzeug-/Workflow-Auswahl, Ausführung mit
+  Status & JSON-Ergebnis + Qualitäts-Evaluierung, Hardware-/Netzwerk-Quick-Checks
+  (`src/components/UhalAgentDockPanel.tsx`).
+- **Flutter-Referenz für die UHAL-App:** MethodChannel-Bridges
+  (`com.uhal.agentdock`, `com.uhal.hardware`), Riverpod-Provider, UI in
+  [`integrations/uhal-flutter/`](integrations/uhal-flutter/README.md) —
+  gleicher API-Vertrag wie die Web-APK.
+- Details: [`docs/uhal-agentdock-integration.md`](docs/uhal-agentdock-integration.md)
+
+---
+
+## 🗺️ 88P3dKart – Räumliche Plattform (Live-View, Positionierung, DSGVO)
+
+Neu: Button **„🗺️ 3D-Raum“** im Header. Vollständige, reale Umsetzung der
+88P3dKart-Spezifikation — keine Simulationen:
+
+- **Signalverarbeitung:** Kalman-Filter (adaptive R-Anpassung), Median/Moving-Average, Hampel-Filter
+- **Positionierung:** Pfadverlust-Modell (kalibrierbar), geschlossene Trilateration, Weighted Centroid, k-NN-Fingerprinting (persistierte Datenbank)
+- **Fusion:** EKF 2D mit NIS-χ²-Gate + Partikel-Filter (systematisches Resampling)
+- **Korrelation & Sync:** Fuzzy-Fusion über MAC/RSSI/UUID/Zeit, Random-Broadcast-Konsens
+- **Farbkodierung:** Grau=Struktur · Blau=Geräte (anonymisiert) · Grün=Personen/Tiere (**nur Live-View, niemals gespeichert**) · Rot=Ausgänge · Gelb=Marker
+- **Persistenz:** Sessions, Voxel, Checkpoints (SHA-256), Retention, echte Exporter (PLY/OBJ/STL/GLTF), DSGVO-Auskunft (Art. 15) & -Löschung (Art. 17)
+- Details: [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md)
+
+---
+
+## 🔐 Regelwerk & Zugangskontrolle (reglementiertes EDM-Gerät)
+
+Die Benutzung des Honeywell CT45P-X0N ist **stark reglementiert**: nur auf
+dem Betriebsgelände, keine einfache Nutzung durch Dritte. Die App startet
+daher hinter einem Zugangs-Gate mit drei zwingenden, realen Nachweisen:
+
+1. **Betriebsgelände (Geofence)** – echte Standortprüfung, fail-closed
+2. **EDM-Gerätebindung** – BLE-Pairing oder Werks-Gerätecode + Laufzeit-Kennung (SHA-256)
+3. **Kenntnisnachweis** – Einweisungs-Test (≥ 80 %), Zertifikat 12 Monate gültig
+
+Dazu: Lockout nach 5 Fehlversuchen (15 Minuten), persistiertes Zugangs-Audit,
+RBAC-Rollen (L0–L5) mit Action-Matrix und Fehler-Hierarchie
+(`src/lib/regulation/`, zuvor nur dokumentiert, jetzt real umgesetzt).
+
+- Details: [`docs/regulation-access.md`](docs/regulation-access.md)
+
+---
+
+## 🛰️ Flotte, Mesh & Sicherheit (honeyKart)
+
+Neu: Button **„🛰️ Flotte"** — BLE-Token-Anbindung (QR mit TTL, Bulk-CSV,
+Advertising-Parser 0x0059 inkl. IMU/Batterie, Polar-H10-HRV), Plug-and-Play-
+Mesh (JOIN_ME, Flood-Fill, TTL, Store-and-Forward, Transport-Strategien),
+Spionage-Erkennung **„Mach kein Auge"** (Netzwerk-Muster, Magnetfeld,
+IR/Linse, Multi-Sensor-Fusion, Whitelist/Blacklist, Audit) und gezielte
+Geräte-Provisionierung. Dazu räumlich: Deduplizierung, DBSCAN, Szenario-
+Avatare (rot/grün/grau), Kartierungs-Fortschritts-Gate, Geo-Projektion,
+BLE→UWB-Handshake (DS-TWR) und Periodic Background Sync.
+
+- Details: [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md)
+
+---
+
+## 🧠 Erkennung & Unterscheidung von Wänden und Menschen
+
+Neu (Dokument-Spezifikation): zwei reale Klassifikationsebenen im Panel
+**🗺️ 3D-Raum** — (1) Geometrie-Entscheidungsbaum + mmWave-Atemfrequenz
+(Person 0.15–0.4 Hz / Tier 0.3–1.5 Hz) + Thermik (36.5 °C vs. 37.5–39.5 °C),
+(2) 3D-Punktwolken-Pipeline mit **PCA-Planarity-Score** ((λ₂−λ₃)/λ₁,
+Schwelle 0.60/0.53), **RANSAC-Ebenenextraktion** + Wand-Dilation,
+Zylinderfilter (0.35 m/2.5 m) und Plausibilitätsprüfung (Höhe/Breite/
+Volumen/Sphärizität). Konfidenz + Evidenz, ohne Messwerte ehrlich
+`unknown`. Personen/Tiere bleiben Live-only (DSGVO).
+
+- Details: [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md)
+
+---
+
+## ✅ Keine Mocks/Demos/Simulationen
+
+Alle Mock-, Demo- und Simulations-Templates wurden entfernt und durch
+**aktive, ausführbare** Funktionen ersetzt: echte Geräte-Registry
+(Web Bluetooth/WebUSB/Operator/QR), echte Sitzungs-Protokollierung,
+echte BLE/NFC-Kopplung, echte Netzwerk-Prüfungen, lernfähiger
+BLE-Distanz-Faktor, reales Mesh (JOIN_ME/TTL/Store-and-Forward) und
+ehrliche „native erforderlich"-Meldungen statt erfundener Daten.
+
+- Details & Ersetzungs-Tabelle: [`docs/mock-removal.md`](docs/mock-removal.md)
+
+---
+
+## 🛴 RollerGuard Pro – Universelle Ortung
+
+Neu: Button **„🛴 RollerGuard"** — universelle Ortungsplattform mit
+26 Quellen-Register (ehrliche Verfügbarkeit statt Simulation), echtem
+GPS/BLE/Netzwerk-Abgleich, rekursivem Lernmechanismus, Whitelist-Galerie
+(Kurzname/Icon/Push), OSM-Karte mit Fund-Markern, konfigurierbarem
+Universal-Agent (Dauer/Intervall/Priorität, dynamische Priorität) und
+vollständigem Log-Trace. Push-Benachrichtigungen real über
+Notification-API + Service-Worker. FastAPI-Backend-Referenz in
+`rollerguard-backend/`.
+
+- Details: [`docs/rollerguard.md`](docs/rollerguard.md)
+
+---
+
 ## 📚 Ergänzende Dokumentation
 
 | Dokument | Inhalt |
@@ -33,6 +149,14 @@ Die App enthält jetzt eine chat-zentrierte Agenten-Steuerung:
 | [`docs/monitoring.md`](docs/monitoring.md) | Mitgelieferter Monitoring-Stack: Prometheus, Loki, Grafana-Dashboard, Slack-Alerting |
 | [`docs/i18n.md`](docs/i18n.md) | i18n-Gerüst (de/en) + Rollout-Anleitung für weitere Komponenten |
 | [`docs/enterprise-node-database.md`](docs/enterprise-node-database.md) | Getunnelt erreichbare Abfrageknotenpunkte (MCP, API, Web-Hook, Notebook, Inferenz) |
+| [`docs/uhal-agentdock-integration.md`](docs/uhal-agentdock-integration.md) | UHAL Automotive OS × AgentDock: Nodes, Tools, Workflows, Agenten, Flutter-Bridges |
+| [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md) | 88P3dKart: Kalman/Trilateration/EKF/Fingerprinting, Farbkodierung, Persistenz & DSGVO |
+| [`docs/regulation-access.md`](docs/regulation-access.md) | Regelwerk: Betriebsgelände-Geofence, EDM-Gerätebindung, Kenntnisnachweis, RBAC, Lockout & Audit |
+| [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md) | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum, mmWave-Atem, Thermik, DSGVO |
+| [`docs/mock-removal.md`](docs/mock-removal.md) | Mock-/Demo-Bereinigung: Ersetzungs-Tabelle, verifizierte Aktionsketten, native Grenzen |
+| [`docs/rollerguard.md`](docs/rollerguard.md) | RollerGuard Pro: Quellen-Register, rekursives Lernen, Whitelist, OSM-Karte, Agent, Backend-Referenz |
+| [`docs/rollerguard-endpoints.md`](docs/rollerguard-endpoints.md) | RollerGuard: öffentliche Abfrageknoten (ip-api/maclookup), Zeitmuster-Lernen, Akustik-Ortung, NTAG-Logistik, Offline-Methoden |
+| [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md) | Flotte/Mesh/Sicherheit: Token-Anbindung, Plug-and-Play-Mesh, „Mach kein Auge", Provisionierung |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
 Die Web-App ist außerdem **offline-fähig** (Service Worker, App-Shell-Caching,

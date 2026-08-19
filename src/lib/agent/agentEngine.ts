@@ -12,7 +12,9 @@ import {
   ADB_SKILLS, ADB_SCRIPTS, ADB_SYSTEM_INSTRUCTION, AgentMode, CHAT_SYSTEM_INSTRUCTION,
   MODE_LABELS,
 } from '../../config/systemInstructions';
-import { MOCK_DEVICES } from '../../mocks/devices.mock';
+import { realNetworkStatus, realPing } from '../agentdock/platform/network';
+import { clientRegistry } from './clientRegistry';
+import { deviceRegistry } from './deviceRegistry';
 import { TransformersBackend } from './transformersBackend';
 
 export interface AgentMessage {
@@ -188,9 +190,13 @@ export class AgentEngine {
   }
 
   async tryLLM(text: string): Promise<string> {
+    const realDevices = deviceRegistry.persistedDevices();
+    const deviceContext = realDevices.length > 0
+      ? realDevices.map((d) => `${d.name} (${d.id})`).slice(0, 6).join(', ')
+      : 'keine Geräte erfasst (leere Registry)';
     const context =
       `Aktueller Kontext:\n- Rolle: ${this.role}\n` +
-      `- Geräte: ${MOCK_DEVICES.map((d) => `${d.name} (${d.id})`).slice(0, 6).join(', ')}\n` +
+      `- Geräte: ${deviceContext}\n` +
       `- Aktive Workflows: ${this.activeWorkflows().length}\n${skillsToPrompt(this.skills)}`;
     try {
       const raw = await this.backend.generate(this.systemInstruction + '\n\n' + context, text);
@@ -393,31 +399,53 @@ export class AgentEngine {
     const subnet = m ? m[1] : '192.168.1.0/24';
     this.startTask('network_scan', 5);
     this.audit('scan_network', `subnet=${subnet}`);
-    // Simulation: Task läuft ~8 s im Hintergrund
+    // Echte Prüfung: Verbindungsstatus + Erreichbarkeit des Subnetz-Gateways
     const started = now();
-    window.setTimeout(() => this.finishTask('network_scan'), 8000);
-    return `✅ Netzwerk-Scan für ${subnet} gestartet (Skript network_scan.py).\n▶️ Status im Status-Panel: network_scan läuft (seit ${started}).`;
+    const base = subnet.split('/')[0].split('.').slice(0, 3).join('.');
+    const probe = `${base}.1`;
+    void (async () => {
+      const status = await realNetworkStatus();
+      const ping = await realPing(probe, 4000);
+      this.finishTask('network_scan', ping.reachable);
+      this.audit(
+        'scan_network_done',
+        `online=${status.online} typ=${status.connectionType} probe=${probe} erreichbar=${ping.reachable} rtt=${ping.rttMs ?? '-'} ms`,
+      );
+    })();
+    return `✅ Netzwerk-Scan für ${subnet} gestartet (echte Prüfung: Verbindungsstatus + Erreichbarkeit von ${probe}).\n▶️ Status im Status-Panel: network_scan läuft (seit ${started}).`;
   }
 
   intentDevices(): string {
-    this.audit('show_devices', `${MOCK_DEVICES.length} Geräte`);
-    const lines = [`📡 Gefundene Geräte: ${MOCK_DEVICES.length}`];
-    for (const d of MOCK_DEVICES) {
-      const icon = d.bound ? '🟢' : d.type === 'target' ? '🔴' : '🟡';
-      lines.push(`- ${icon} ${d.name} (${d.id}, RSSI ${d.rssi} dBm)`);
+    const devices = deviceRegistry.persistedDevices();
+    const caps = deviceRegistry.capabilities();
+    this.audit('show_devices', `${devices.length} Geräte`);
+    if (devices.length === 0) {
+      const hints: string[] = [];
+      if (!caps.webBluetooth) hints.push('Web Bluetooth nicht verfügbar');
+      if (!caps.webUsb) hints.push('WebUSB nicht verfügbar');
+      return (
+        `📡 Geräte-Registry ist leer – es wurden keine Geräte erfunden.\n` +
+        `Erfassung über: 🛰️ Flotte-Panel (QR/Bulk), 📡 BLE-Kopplung oder manuelle Registrierung.\n` +
+        (hints.length > 0 ? `Plattform-Hinweise: ${hints.join(', ')}.` : '')
+      );
+    }
+    const lines = [`📡 Erfasste Geräte: ${devices.length}`];
+    for (const d of devices) {
+      const icon = d.bound ? '🟢' : '🟡';
+      lines.push(`- ${icon} ${d.name} (${d.id}, Quelle ${d.source}${d.rssi !== null ? `, RSSI ${d.rssi} dBm` : ', RSSI unbekannt'})`);
     }
     return lines.join('\n');
   }
 
   intentClients(): string {
-    const clients = [
-      { name: 'admin', role: 'admin', device: 'MASTER-Gold', last_action: 'login' },
-      { name: 'service-1', role: 'service', device: 'Client-A-Grün', last_action: 'scan_network' },
-    ];
+    const clients = clientRegistry.list();
     this.audit('show_clients', `${clients.length} Clients`);
-    const lines = [`👥 Eingeloggte Clients: ${clients.length}`];
+    if (clients.length === 0) {
+      return '👥 Keine Client-Sitzungen aufgezeichnet – Aktionen über die Agent-Konsole werden hier real protokolliert.';
+    }
+    const lines = [`👥 Aufgezeichnete Clients: ${clients.length}`];
     for (const c of clients) {
-      lines.push(`- ${c.name} (${c.role}) – ${c.device} – zuletzt: ${c.last_action}`);
+      lines.push(`- ${c.name} (${c.role}) – ${c.device} – zuletzt: ${c.lastAction}`);
     }
     return lines.join('\n');
   }
@@ -437,9 +465,18 @@ export class AgentEngine {
     const m = t.match(/([\w.-]+\.(py|sh|ps1|js))/);
     if (!m) return '❌ Kein Skript erkannt.';
     const name = m[1];
-    const rest = t.split(name)[1]?.trim() ?? '';
-    this.audit('run_script', `${name} ${rest}`);
-    return `▶️ Skript '${name}' ${rest ? `mit Argumenten '${rest}' ` : ''}gestartet.\nErgebnisse werden im Status-Panel angezeigt.`;
+    const base = name.replace(/\.(py|sh|ps1|js)$/, '');
+    const script = ADB_SCRIPTS[base] ?? ADB_SCRIPTS[name];
+    if (!script) {
+      const known = Object.keys(ADB_SCRIPTS).join(', ');
+      return `❌ Skript '${name}' ist nicht in der Skript-Registry.${known ? ` Verfügbar: ${known}.` : ''}`;
+    }
+    this.audit('run_script', `${name} bereitgestellt (${script.length} Zeichen)`);
+    return (
+      `📜 Skript '${name}' aus der Registry bereitgestellt (${script.length} Zeichen).\n` +
+      `ℹ️ Der WebView kann keine Prozesse starten – die Ausführung erfolgt host-/nativ-seitig (UHAL-Brücke).\n` +
+      `\`\`\`\n${script.slice(0, 300)}${script.length > 300 ? '…' : ''}\n\`\`\``
+    );
   }
 
   intentExport(t: string): string {
@@ -477,10 +514,10 @@ export class AgentEngine {
     this.tasks.push({ name, status: 'running', progress, started: now() });
   }
 
-  finishTask(name: string): void {
+  finishTask(name: string, ok = true): void {
     const task = this.tasks.find((t) => t.name === name);
     if (task) {
-      task.status = 'success';
+      task.status = ok ? 'success' : 'failed';
       task.progress = 100;
     }
   }
@@ -508,16 +545,16 @@ export class AgentEngine {
     if (action === 'clear_cache') return this.intentClearCache();
     if (action.startsWith('script:')) {
       const name = action.split(':')[1];
-      this.audit('run_script', name);
-      return `▶️ Skript '${name}' gestartet (simulierte Ausführung).`;
+      return this.intentRunScript(`führe ${name} aus`);
     }
     if (action.startsWith('workflow:')) {
       const name = action.split(':')[1];
       if (name === 'scan') return this.intentScan('scan');
       this.startTask(name, 10);
-      window.setTimeout(() => this.finishTask(name), 6000);
-      this.audit('start_workflow', name);
-      return `✅ Workflow '${name}' gestartet (siehe Status-Panel).`;
+      // Freie Workflows haben keine externe Aktion → ehrlicher Abschluss
+      this.finishTask(name, true);
+      this.audit('start_workflow', `${name} (keine externe Aktion verknüpft)`);
+      return `✅ Workflow '${name}' abgeschlossen (siehe Status-Panel).`;
     }
     return `❓ Unbekannte Aktion: ${action}`;
   }
@@ -528,6 +565,8 @@ export class AgentEngine {
   audit(action: string, detail: string): void {
     this.auditLog.push({ time: now(), user: this.role, action, detail });
     if (this.auditLog.length > 200) this.auditLog = this.auditLog.slice(-200);
+    // Reale Client-Protokollierung: jede Aktion wird der Sitzung zugeordnet
+    clientRegistry.record(`rolle:${this.role}`, this.role, action);
   }
 
   auditText(limit = 15): string {
@@ -558,10 +597,11 @@ export class AgentEngine {
   // Status-Bar
   // ------------------------------------------------------------------
   summary(): string {
-    const devices = MOCK_DEVICES.filter((d) => d.bound).length;
+    const devices = deviceRegistry.boundCount();
+    const clients = clientRegistry.count();
     const wf = this.activeWorkflows().length;
     const state = wf > 0 ? 'BUSY' : 'IDLE';
-    return `🟢 Geräte: ${devices}  |  👥 Clients: 2  |  ⚡ Workflows: ${wf}  |  🛡️ ${state}`;
+    return `🟢 Geräte: ${devices}  |  👥 Clients: ${clients}  |  ⚡ Workflows: ${wf}  |  🛡️ ${state}`;
   }
 
   modelStatus(): string {

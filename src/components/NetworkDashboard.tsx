@@ -8,45 +8,108 @@ import ReplayEditor from './ReplayEditor';
 import RosettaPanel from './RosettaPanel';
 import NetworkSettings from './NetworkSettings';
 import AgentConsole from './AgentConsole';
+import UhalAgentDockPanel from './UhalAgentDockPanel';
+import RollerGuardPanel from './RollerGuardPanel';
+import SpatialPanel from './SpatialPanel';
+import FleetPanel from './FleetPanel';
 import { useSensors } from '../hooks/useSensors';
 import { loadBLEWasm, BLEWasmExports } from '../lib/bleWasm';
+import { deviceRegistry } from '../lib/agent/deviceRegistry';
 
 export interface SceneDevice {
   id: string;
   name: string;
   x: number; y: number; z: number;
   type: 'master' | 'client' | 'target' | 'other';
-  rssi: number;
+  rssi: number | null;
   distance?: number;
-  txPower: number;
+  txPower: number | null;
 }
 
 export default function NetworkDashboard() {
   const sensors = useSensors();
   const [mode, setMode] = useState<'ble' | 'wifi' | 'usb'>('ble');
   const [wasmModule, setWasmModule] = useState<BLEWasmExports | null>(null);
-  const [devices, setDevices] = useState<SceneDevice[]>([
-    { id: 'master-1', name: 'MASTER-Gold', x: 0, y: 0, z: 0, type: 'master', rssi: -42, txPower: -59 },
-    { id: 'client-1', name: 'Client-A', x: 1.8, y: 0.9, z: 0.7, type: 'client', rssi: -62, txPower: -59 },
-    { id: 'client-2', name: 'Client-B', x: -2.1, y: 0.6, z: 1.4, type: 'client', rssi: -68, txPower: -59 },
-    { id: 'target-1', name: 'Target-X', x: -1.4, y: 0.4, z: -2.2, type: 'target', rssi: -74, txPower: -59 },
-    { id: 'other-1', name: 'WiFi-AP-01', x: 3.2, y: 0.3, z: -1.0, type: 'other', rssi: -81, txPower: -55 },
-    { id: 'other-2', name: 'BLE-Beacon-3', x: 0.6, y: 1.2, z: -2.5, type: 'other', rssi: -76, txPower: -59 },
-  ]);
+  // Reale Geräte-Erkennung: keine Demo-/Mock-Daten. Die Liste füllt sich
+  // ausschließlich aus echten Quellen (Web Bluetooth / WebUSB / manuelle
+  // Operator-Erfassung / QR-Kopplung). Ohne Hardware bleibt sie leer.
+  const [devices, setDevices] = useState<SceneDevice[]>([]);
+  const [manualName, setManualName] = useState('');
+  const [registryMsg, setRegistryMsg] = useState<string | null>(null);
+
+  const refreshFromRegistry = useCallback(async () => {
+    const found = await deviceRegistry.detect();
+    setDevices(found.map((d, i) => ({
+      id: d.id,
+      name: d.name,
+      x: 1.2 + (i % 4) * 1.1,
+      y: 0.6 + Math.floor(i / 4) * 1.0,
+      z: 0,
+      type: d.bound ? 'client' : 'other',
+      rssi: d.rssi,
+      txPower: d.txPower,
+    })));
+  }, []);
+
+  useEffect(() => {
+    void refreshFromRegistry();
+    const unsub = deviceRegistry.subscribe(() => void refreshFromRegistry());
+    return unsub;
+  }, [refreshFromRegistry]);
+
+  const scanBluetooth = useCallback(async () => {
+    setRegistryMsg('BLE-Geräte werden gelesen (bereits berechtigte)…');
+    const caps = deviceRegistry.capabilities();
+    if (!caps.webBluetooth) {
+      setRegistryMsg('❌ Web Bluetooth in dieser Laufzeit nicht verfügbar – keine Geräte erfunden.');
+      return;
+    }
+    try {
+      const picked = await (navigator as any).bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: ['battery_service', 'device_information'],
+      });
+      deviceRegistry.addOperatorDevice({ id: `bt_${picked.id}`, name: picked.name || 'BLE-Gerät' });
+      await refreshFromRegistry();
+      setRegistryMsg(`✅ BLE-Gerät gekoppelt: ${picked.name || picked.id}`);
+    } catch (e) {
+      setRegistryMsg('BLE-Auswahl abgebrochen oder nicht möglich.');
+    }
+  }, [refreshFromRegistry]);
+
+  const addManualDevice = useCallback(() => {
+    const name = manualName.trim();
+    if (!name) {
+      setRegistryMsg('❌ Bitte einen Gerätenamen eingeben.');
+      return;
+    }
+    deviceRegistry.addOperatorDevice({ id: `op_${Date.now().toString(36)}`, name });
+    setManualName('');
+    setRegistryMsg(`✅ Gerät manuell erfasst: ${name}`);
+  }, [manualName]);
+
   const [boundClients, setBoundClients] = useState<PairedDevice[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [uhalOpen, setUhalOpen] = useState(false);
+  const [spatialOpen, setSpatialOpen] = useState(false);
+  const [fleetOpen, setFleetOpen] = useState(false);
+  const [rollerguardOpen, setRollerguardOpen] = useState(false);
 
   useEffect(() => {
     loadBLEWasm().then(mod => {
       setWasmModule(mod);
-      setDevices(prev => prev.map(d => ({
-        ...d,
-        distance: d.rssi !== undefined && d.txPower !== undefined ? mod.calculate_distance(d.rssi, d.txPower) : undefined,
-      })));
     });
   }, []);
+
+  // Echte Distanzberechnung (WASM/JS-Implementierung) für Geräte mit RSSI+TxPower
+  const enriched = useMemo(() => devices.map(d => ({
+    ...d,
+    distance: (wasmModule && d.rssi !== null && d.txPower !== null)
+      ? wasmModule.calculate_distance(d.rssi, d.txPower)
+      : undefined,
+  })), [devices, wasmModule]);
 
   useEffect(() => {
     if (sensors.permissionGranted && (sensors.beta !== null || sensors.gamma !== null)) {
@@ -54,24 +117,25 @@ export default function NetworkDashboard() {
         if (d.type !== 'master' && d.id !== selectedId) {
           const phi = ((sensors.alpha || 0) / 360) * Math.PI * 2;
           const theta = ((sensors.beta || 0) + 90) / 180 * Math.PI;
-          const dEst = d.distance || 1.5;
+          const dist = (wasmModule && d.rssi !== null && d.txPower !== null)
+            ? wasmModule.calculate_distance(d.rssi, d.txPower)
+            : undefined;
+          const dEst = dist ?? 1.5;
           return { ...d, x: dEst * Math.sin(theta) * Math.cos(phi), y: dEst * Math.sin(theta), z: dEst * Math.sin(theta) * Math.sin(phi) };
         }
         return d;
       }));
     }
-  }, [sensors.alpha, sensors.beta, sensors.gamma, sensors.permissionGranted, selectedId]);
+  }, [sensors.alpha, sensors.beta, sensors.gamma, sensors.permissionGranted, selectedId, wasmModule]);
 
   const handleBind = useCallback((device: PairedDevice) => {
     setBoundClients(prev => [...prev, device]);
-    setDevices(prev => [
-      ...prev,
-      { id: device.id, name: device.name, x: 1.5 + Math.random() * 2, y: 0.5 + Math.random() * 1, z: Math.random() * 2 - 1, type: 'client', rssi: device.rssi, txPower: -59 },
-    ]);
+    // Reale Kopplung in der Registry persistieren (Quelle: qr/ble/nfc/wifi)
+    deviceRegistry.addQrDevice({ id: device.id, name: device.name, rssi: device.rssi });
   }, []);
 
-  const sceneDevices = useMemo(() => devices.map(d => ({ id: d.id, name: d.name, x: d.x, y: d.y, z: d.z, type: d.type, rssi: d.rssi })), [devices]);
-  const selectedDevice = devices.find(d => d.id === selectedId);
+  const sceneDevices = useMemo(() => enriched.map(d => ({ id: d.id, name: d.name, x: d.x, y: d.y, z: d.z, type: d.type, rssi: d.rssi ?? undefined })), [enriched]);
+  const selectedDevice = enriched.find(d => d.id === selectedId);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#020617] via-[#050a18] to-[#0b1220] text-slate-100 font-sans selection:bg-cyan-400/30 overflow-hidden">
@@ -96,6 +160,34 @@ export default function NetworkDashboard() {
             title="Chat-zentrierte Agenten-Steuerung öffnen"
           >
             🤖 Agent
+          </button>
+          <button
+            onClick={() => setUhalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-emerald-600 to-teal-700 text-white ring-1 ring-emerald-300/40 shadow-xl hover:brightness-110 transition"
+            title="UHAL AgentDock öffnen (Werkstatt-Workflows, Hardware-/Netzwerk-Agenten)"
+          >
+            🚗 UHAL
+          </button>
+          <button
+            onClick={() => setSpatialOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-cyan-600 to-blue-700 text-white ring-1 ring-cyan-300/40 shadow-xl hover:brightness-110 transition"
+            title="88P3dKart – räumliche Ansicht (Live-View, Positionierung, DSGVO)"
+          >
+            🗺️ 3D-Raum
+          </button>
+          <button
+            onClick={() => setFleetOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-teal-600 to-cyan-700 text-white ring-1 ring-teal-300/40 shadow-xl hover:brightness-110 transition"
+            title="Flotte & Sicherheit: Token-Anbindung, Mesh, Spionage-Erkennung"
+          >
+            🛰️ Flotte
+          </button>
+          <button
+            onClick={() => setRollerguardOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-orange-600 to-amber-700 text-white ring-1 ring-orange-300/40 shadow-xl hover:brightness-110 transition"
+            title="RollerGuard Pro – universelle Ortung (BLE/GPS/Mesh, Whitelist, OSM-Karte)"
+          >
+            🛴 RollerGuard
           </button>
           {(['ble','wifi','usb'] as const).map(m => (
             <button key={m} onClick={() => setMode(m)} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold shadow-xl shadow-inner transition ring-1 ring-white/10 ${mode===m ? 'bg-gradient-to-br from-cyan-600 to-blue-700 text-white ring-cyan-300/50' : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'}`}>
@@ -122,9 +214,32 @@ export default function NetworkDashboard() {
             </div>
           </div>
 
+          {/* Geräte-Erfassung — reale Quellen (keine Demo-Daten) */}
+          <div className="glass-card p-4 flex flex-wrap items-center gap-2">
+            <div className="text-xs font-black text-white mr-2">📡 Geräte-Erfassung</div>
+            <button onClick={() => void scanBluetooth()} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-br from-cyan-600 to-blue-700 text-white hover:brightness-110 transition">
+              📶 BLE-Gerät koppeln
+            </button>
+            <input
+              value={manualName}
+              onChange={(e) => setManualName(e.target.value)}
+              placeholder="Gerätename (manuelle Erfassung)"
+              className="bg-[#020617]/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-1 focus:ring-cyan-400/60 w-56"
+            />
+            <button onClick={addManualDevice} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition">
+              ➕ Erfassen
+            </button>
+            {registryMsg && <span className="text-[11px] font-mono text-cyan-200">{registryMsg}</span>}
+            {devices.length === 0 && (
+              <span className="text-[11px] font-mono text-slate-500">
+                Keine Geräte erkannt — es werden keine Demo-Daten angezeigt. BLE-Kopplung, manuelle Erfassung oder QR-Kopplung (Pairing-Panel) nutzen.
+              </span>
+            )}
+          </div>
+
           {/* Geräte-Status — elegante Karten */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-            {devices.map(d => (
+            {enriched.map(d => (
               <button
                 key={d.id}
                 onClick={() => setSelectedId(d.id)}
@@ -137,7 +252,7 @@ export default function NetworkDashboard() {
                 </div>
                 <div className="text-base font-black text-white leading-tight mb-1.5 tracking-tight">{d.name}</div>
                 <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
-                  <span>RSSI <b className="text-cyan-200">{d.rssi}</b></span>
+                  <span>RSSI <b className="text-cyan-200">{d.rssi !== null ? d.rssi : '--'}</b></span>
                   <span>·</span>
                   <span>Dist <b className="text-amber-200">{d.distance ? d.distance.toFixed(2) + 'm' : '--'}</b></span>
                 </div>
@@ -209,10 +324,14 @@ export default function NetworkDashboard() {
             </div>
             <button onClick={async () => {
               if (!selectedDevice || !wasmModule) return;
+              // Reales Lernen nur mit echten Messwerten — keine Fallback-Konstanten
+              if (selectedDevice.rssi === null || selectedDevice.distance === undefined) {
+                alert('Lernen nicht möglich: Gerät hat keine echten RSSI-/Distanz-Messwerte.');
+                return;
+              }
               try {
-                // Simulation einer Bestätigung durch Client-Gerät
-                const confirmedDist = selectedDevice.distance || 2.0;
-                const confirmedRssi = selectedDevice.rssi || -65;
+                const confirmedDist = selectedDevice.distance;
+                const confirmedRssi = selectedDevice.rssi;
                 const newN = wasmModule.learn_from_feedback(-59, confirmedDist, confirmedRssi, confirmedDist * 0.95);
                 alert(`Lernen abgeschlossen: Neuer Umgebungsfaktor n = ${newN.toFixed(3)} (aus Bestätigung des Client-Geräts)`);
               } catch (e) { alert('Lernprozess fehlgeschlagen'); }
@@ -270,6 +389,10 @@ export default function NetworkDashboard() {
       </footer>
 
       {agentOpen && <AgentConsole role="admin" onClose={() => setAgentOpen(false)} />}
+      {uhalOpen && <UhalAgentDockPanel onClose={() => setUhalOpen(false)} />}
+      {spatialOpen && <SpatialPanel onClose={() => setSpatialOpen(false)} />}
+      {fleetOpen && <FleetPanel onClose={() => setFleetOpen(false)} />}
+      {rollerguardOpen && <RollerGuardPanel onClose={() => setRollerguardOpen(false)} />}
     </div>
   );
 }

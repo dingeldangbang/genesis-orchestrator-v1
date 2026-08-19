@@ -40,3 +40,7 @@ desktop/data/cache/
 desktop/data/models/
 desktop/**/__pycache__/
 desktop/data/system_instruction_custom.txt
+
+# Python-Artefakte
+__pycache__/
+*.pyc

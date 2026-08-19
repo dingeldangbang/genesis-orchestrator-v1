@@ -2,7 +2,6 @@
   "appId": "com.dingelschwinng.moeagent",
   "appName": "MoE Agent Chat",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https"
   },

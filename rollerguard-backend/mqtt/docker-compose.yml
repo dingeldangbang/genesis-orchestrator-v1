@@ -1,0 +1,23 @@
+# RollerGuard Pro – MQTT-Broker (Mosquitto) mit SSL
+# Start: docker compose up -d
+# Vorher Zertifikate nach ./certs/ legen (server.crt, server.key)
+# und Passwort-Datei erzeugen:
+#   docker run --rm -v "$PWD/config:/mosquitto/config" eclipse-mosquitto \
+#     mosquitto_passwd -c /mosquitto/config/passwd rollerguard
+version: "3.8"
+
+services:
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "8883:8883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./certs:/mosquitto/certs:ro
+      - ./config:/mosquitto/config
+      - mqtt-data:/mosquitto/data
+
+volumes:
+  mqtt-data:
