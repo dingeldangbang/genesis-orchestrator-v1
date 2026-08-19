@@ -80,6 +80,21 @@ RBAC-Rollen (L0–L5) mit Action-Matrix und Fehler-Hierarchie
 
 ---
 
+## 🛰️ Flotte, Mesh & Sicherheit (honeyKart)
+
+Neu: Button **„🛰️ Flotte"** — BLE-Token-Anbindung (QR mit TTL, Bulk-CSV,
+Advertising-Parser 0x0059 inkl. IMU/Batterie, Polar-H10-HRV), Plug-and-Play-
+Mesh (JOIN_ME, Flood-Fill, TTL, Store-and-Forward, Transport-Strategien),
+Spionage-Erkennung **„Mach kein Auge"** (Netzwerk-Muster, Magnetfeld,
+IR/Linse, Multi-Sensor-Fusion, Whitelist/Blacklist, Audit) und gezielte
+Geräte-Provisionierung. Dazu räumlich: Deduplizierung, DBSCAN, Szenario-
+Avatare (rot/grün/grau), Kartierungs-Fortschritts-Gate, Geo-Projektion,
+BLE→UWB-Handshake (DS-TWR) und Periodic Background Sync.
+
+- Details: [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md)
+
+---
+
 ## 🧠 Erkennung & Unterscheidung von Wänden und Menschen
 
 Neu (Dokument-Spezifikation): reale Sensorfusion-Klassifikation im Panel
@@ -107,6 +122,7 @@ bleiben Live-only (DSGVO). TinyML-Modell gehört zum Geplant-Abschnitt.
 | [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md) | 88P3dKart: Kalman/Trilateration/EKF/Fingerprinting, Farbkodierung, Persistenz & DSGVO |
 | [`docs/regulation-access.md`](docs/regulation-access.md) | Regelwerk: Betriebsgelände-Geofence, EDM-Gerätebindung, Kenntnisnachweis, RBAC, Lockout & Audit |
 | [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md) | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum, mmWave-Atem, Thermik, DSGVO |
+| [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md) | Flotte/Mesh/Sicherheit: Token-Anbindung, Plug-and-Play-Mesh, „Mach kein Auge", Provisionierung |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
 Die Web-App ist außerdem **offline-fähig** (Service Worker, App-Shell-Caching,

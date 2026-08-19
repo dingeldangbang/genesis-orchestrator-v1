@@ -10,7 +10,7 @@
  *
  * WICHTIG: CACHE_VERSION erhöhen, wenn sich das precache-Verhalten ändert.
  */
-const CACHE_VERSION = 'dingelschwing-v1';
+const CACHE_VERSION = 'dingelschwing-v2';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 
@@ -78,6 +78,31 @@ self.addEventListener('fetch', (event) => {
           return cached || networkFetch;
         }),
       ),
+    );
+  }
+});
+
+/*
+ * Web Periodic Background Synchronization (Spezifikation: übersehene
+ * Aspekte, Punkt 2). Der Browser entscheidet über das tatsächliche
+ * Intervall; der Handler aktualisiert den App-Shell-Cache, damit die
+ * Offline-Fähigkeit erhalten bleibt – ohne externe Datenquellen
+ * (100 % lokal, keine Cloud).
+ */
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'p3dkart-shell-sync') {
+    event.waitUntil(
+      caches
+        .open(SHELL_CACHE)
+        .then((cache) =>
+          fetch('index.html', { cache: 'no-store' })
+            .then((response) => {
+              if (response.ok) cache.put('index.html', response);
+            })
+            .catch(() => {
+              /* offline: nichts zu tun */
+            }),
+        ),
     );
   }
 });

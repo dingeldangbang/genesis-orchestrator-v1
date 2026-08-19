@@ -59,3 +59,42 @@ export { FIXED_SCALE, fixedAdd, fixedDiv, fixedFromFloat, fixedMult, fixedSub, f
 export { compressPositions, decompressPositions, floatToHalf, halfToFloat } from './float16';
 export { AdaptiveFrameGate, scanIntervalForState } from './adaptive';
 export type { ScanState } from './adaptive';
+
+// Deduplizierung & Gebäude-Mehrfach-Scan-Erkennung
+export {
+  boundsOf,
+  buildingFingerprint,
+  diffScan,
+  distanceDedupe,
+  voxelGridDownsample,
+} from './dedupe';
+export type { Bounds, Point3, VoxelDiff } from './dedupe';
+
+// Räumliche Gruppierung (DBSCAN) + Merkmalsextraktion
+export { clusterFeatures, dbscan } from './clustering';
+export type { ClusterResult } from './clustering';
+
+// Szenarien & Avatare (taktisch: rot/grün/grau)
+export { FACTION_COLORS, SCENARIO_LABELS, ScenarioEngine } from './scenarios';
+export type { AvatarFaction, ScenarioAvatar, ScenarioType, TrajectoryPoint } from './scenarios';
+
+// Kartierungsfortschritt aus korrelierten Netzwerkdaten
+export { combineCorrelation, evaluateMappingProgress } from './progressGate';
+export type { MappingCell, ProgressReport } from './progressGate';
+
+// Geo-Transformationen (OSM-Mathematik, offline)
+export { geoToLocalMeters, geoWeightedCentroid, localMetersToGeo, metersPerDegLng, osmTileXY, webMercator } from './geo';
+export type { GatewayReading, GeoPoint } from './geo';
+
+// BLE→UWB-Handshake & DS-TWR
+export {
+  DEFAULT_PROXIMITY_THRESHOLDS,
+  ProximityStateMachine,
+  dsTwrDistanceMeters,
+} from './handshake';
+export type {
+  ProximityContext,
+  ProximityPhase,
+  ProximityThresholds,
+  ProximityTransition,
+} from './handshake';

@@ -79,18 +79,46 @@ Konsens-Synchronisation, Farbkodierung & DSGVO-Persistenz, Exporter,
 Erkennung & Unterscheidung von Wänden/Menschen
 ([`wall-person-discrimination.md`](wall-person-discrimination.md)),
 UWB-TDoA/AoA-/RTT-Berechnungen inkl. Fallback-Tabelle, Fixed-Point,
-Float16, adaptives Rendering.
+Float16, adaptives Rendering sowie **Flotte, Mesh & Sicherheit**
+([`fleet-mesh-security.md`](fleet-mesh-security.md)): Token-Anbindung
+(QR/CSV, Advertising-Parser 0x0059, Polar-H10-HRV), Plug-and-Play-Mesh
+(JOIN_ME, Flood-Fill, TTL, Store-and-Forward), Spionage-Erkennung
+(„Mach kein Auge", Multi-Sensor-Fusion, Beweissicherung), Provisionierung,
+Deduplizierung, DBSCAN-Clustering, Szenario-Avatare, Geo-Projection,
+BLE→UWB-Handshake (DS-TWR), Periodic Background Sync.
+
+### Referenz: Ähnliche Open-Source-Projekte (Recherche)
+
+| Projekt | Besonderheit | Nutzen |
+|---|---|---|
+| ODYX-VISUAL-SLAM | Komplett on-device, georeferenzierte 6-DoF-Pose | Architektur-Vorbild Offline-Fähigkeit |
+| PALMS/PALMS+ | grundrissbasierte Lokalisierung ohne Infrastruktur | Ansatz für Grundriss-Lokalisierung |
+| RTAB-Map | SQLite-Persistenz (WAL), DB-Recovery | Kern-Referenz Persistenz & Crash-Recovery |
+| LightweightMR | leichte Mesh-Rekonstruktion (CVPR 2025) | Mesh-Generierung |
+| threecrate | 6 Rekonstruktions-Algorithmen (Poisson, BPA, …) | Punktwolken-Verarbeitung |
+| Dot3D / Arkavo Spatial | 100 % lokal, keine Cloud | Datenschutz-Vorbild |
+| OpenPointClass | schnelle Punktwolken-Semantik | Semantik-Referenz |
 
 ## 🚧 Geplant (bewusst NICHT Teil dieser Version)
 
 Gemäß Spezifikations-Abschnitt „Geplant" — erst nach Hardware-Anbindung
-bzw. Modell-Verfügbarkeit:
+bzw. Modell-/Infrastruktur-Verfügbarkeit:
 
 | Bestandteil | Abhängigkeit |
 |---|---|
-| TinyML-Classifier (MobilenetV3, `person_tier_classifier.tflite`) | Modell-Datei + TFLite-Runtime auf dem Gerät |
+| TinyML-Classifier (MobilenetV3/DGCNN+Transformer, `person_tier_classifier.tflite`) | Modell-Datei + TFLite-Runtime auf dem Gerät |
+| ESAM++ / SalsaNext Edge-Segmentierung | Modell + NPU/GPU-Anbindung |
+| 3D-Szenenanalyse mit LLMs (3DGraphLLM, SplatTalk, Flame3D) | LLM-Modell on-device/lokal |
 | Synchronisierte Übertragungen (Sub-µs, RTS-Slots) | Mesh-Firmware/Hardware-Zeitsynchronisation |
 | Hierarchical Z-Buffer / GPU-Occlusion-Culling | Native GPU-Pipeline |
 | Quadtree-Streaming mit Chunk-Loader (SQLite-WAL) | Native DB-Anbindung |
 | Poisson-Rekonstruktion / Marching Cubes (Mesh-Generierung) | Rechenintensive native Bibliothek |
 | UWB-TDoA/AoA-Messwerte live | UWB-Hardware (Berechnungen selbst sind bereits real umgesetzt, siehe `uwb.ts`) |
+| EINS3D: luftgestützte 3D-Kartierung (Drohne) | Drohnen-Integration + 5G-Streaming |
+| SmartResponse: semantischer Digitaler Zwilling mit KI-Annotation | KI-Modell + VR-Umgebung |
+| Polar-H10-Einsatzszenarien (Stressmonitoring, Biofeedback) | Live-Sensorik + Einsatzkontext |
+| Blackpool-/FH-OÖ-Multilayer-Mapping | Mehrschicht-Karten-Datenquellen |
+| Vermarktung (TAK-Plugin, FirstNet, GSA, Messen) | Organisatorisch/zertifizierend |
+| RTL-SDR/ADS-B-Luftraum (RTL-SDR V4, Nooelec, dump1090/tar1090) | SDR-Hardware + Dekodier-Software; rechtliche Prüfung |
+| Mesh-CAT / Meshtastic-Lagebild-Verteilung | LoRa-Hardware + Mesh-Firmware |
+| AES-256-GCM im TEE (QCS4290) | Native Keystore-/TEE-Anbindung |
