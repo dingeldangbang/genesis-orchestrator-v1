@@ -295,30 +295,30 @@ export class UhalNetworkAgent extends Agent {
 
    
   private async _executeAdbCommand(parameters: any): Promise<any> {
-    const { command, args } = parameters ?? {};
-
-    // In Produktion: ADB-Controller aufrufen
-    return {
-      command,
-      args: args ?? [],
-      result: 'ADB-Befehl ausgeführt (Mock)',
-      timestamp: Date.now(),
-    };
+    const { command } = parameters ?? {};
+    // ADB erfordert einen Host-Prozess bzw. die native UHAL-Brücke.
+    // Der WebView kann keine ADB-Sitzung öffnen → ehrliche Anforderung,
+    // kein simuliertes Ergebnis.
+    throw new Error(
+      `ADB-Befehl '${command ?? '?'}' erfordert die native UHAL-Brücke (adbConnect/adbShell) – im WebView nicht verfügbar.`,
+    );
   }
 
   // ============================================================
   // SERVICE DISCOVERY (mDNS)
   // ============================================================
 
-   
   private async _discoverServices(parameters: any): Promise<any> {
     const { serviceType, timeout } = parameters ?? {};
 
-    // In Produktion: mDNS-Service-Erkennung
+    // mDNS nutzt Multicast-Sockets und ist im Browser nicht möglich →
+    // native Anforderung. Es werden keine Dienste erfunden.
     return {
       services: [],
       serviceType,
       timeout,
+      requiresNative: 'mdns',
+      note: 'mDNS-Dienst-Erkennung erfordert die native UHAL-Brücke (mdnsDiscover).',
       timestamp: Date.now(),
     };
   }

@@ -110,6 +110,19 @@ Volumen/Sphärizität). Konfidenz + Evidenz, ohne Messwerte ehrlich
 
 ---
 
+## ✅ Keine Mocks/Demos/Simulationen
+
+Alle Mock-, Demo- und Simulations-Templates wurden entfernt und durch
+**aktive, ausführbare** Funktionen ersetzt: echte Geräte-Registry
+(Web Bluetooth/WebUSB/Operator/QR), echte Sitzungs-Protokollierung,
+echte BLE/NFC-Kopplung, echte Netzwerk-Prüfungen, lernfähiger
+BLE-Distanz-Faktor, reales Mesh (JOIN_ME/TTL/Store-and-Forward) und
+ehrliche „native erforderlich"-Meldungen statt erfundener Daten.
+
+- Details & Ersetzungs-Tabelle: [`docs/mock-removal.md`](docs/mock-removal.md)
+
+---
+
 ## 📚 Ergänzende Dokumentation
 
 | Dokument | Inhalt |
@@ -125,6 +138,7 @@ Volumen/Sphärizität). Konfidenz + Evidenz, ohne Messwerte ehrlich
 | [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md) | 88P3dKart: Kalman/Trilateration/EKF/Fingerprinting, Farbkodierung, Persistenz & DSGVO |
 | [`docs/regulation-access.md`](docs/regulation-access.md) | Regelwerk: Betriebsgelände-Geofence, EDM-Gerätebindung, Kenntnisnachweis, RBAC, Lockout & Audit |
 | [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md) | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum, mmWave-Atem, Thermik, DSGVO |
+| [`docs/mock-removal.md`](docs/mock-removal.md) | Mock-/Demo-Bereinigung: Ersetzungs-Tabelle, verifizierte Aktionsketten, native Grenzen |
 | [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md) | Flotte/Mesh/Sicherheit: Token-Anbindung, Plug-and-Play-Mesh, „Mach kein Auge", Provisionierung |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 

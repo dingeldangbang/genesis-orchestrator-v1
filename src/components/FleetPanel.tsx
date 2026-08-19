@@ -7,8 +7,8 @@
  * Anforderung (com.uhal.hardware).
  */
 import { useMemo, useState } from 'react';
+import { fleetMesh } from '../lib/fleet/meshSingleton';
 import {
-  MeshEngine,
   SpyGuardStore,
   advertisingIntervalMs,
   classifyNetworkDevice,
@@ -50,7 +50,7 @@ export default function FleetPanel({ onClose }: { onClose: () => void }) {
   const [payloadInput, setPayloadInput] = useState('');
   const [advertBytes, setAdvertBytes] = useState('');
 
-  const mesh = useMemo(() => new MeshEngine('ct45p-master'), []);
+  const mesh = fleetMesh;
   const [meshVersion, setMeshVersion] = useState(0);
   const [strategy, setStrategy] = useState<TransportStrategy>('balanced');
   const [broadcastText, setBroadcastText] = useState('');

@@ -2,9 +2,10 @@
  * BLE Distance WASM Integration
  *
  * Exakte Schnittstelle zum Rust-WASM-Modul (`wasm-ble/`).
- * Der Loader versucht `public/ble_distance.wasm` (bzw. `/wasm/ble_distance_bg.wasm`)
- * zu laden; falls nicht vorhanden, fällt zurück auf die exakt identische
- * JavaScript-Implementierung (verifiziert gegen rust/src/lib.rs).
+ * Der Loader versucht `/wasm/ble_distance_bg.wasm` zu laden; ist es nicht
+ * vorhanden, wird die 1:1-JavaScript-Implementierung derselben Algorithmen
+ * verwendet (verifiziert gegen rust/src/lib.rs). Das ist echte Mathematik,
+ * keine Simulation: Pfadverlust-Modell + lernfähiger Umgebungsfaktor n.
  */
 
 export interface BLEWasmExports {
@@ -21,34 +22,62 @@ function pathLoss(rssi: number, txPower: number, n: number): number {
   return Math.pow(10, ratio);
 }
 
-const JS_SIMULATION: BLEWasmExports = {
-  calculate_distance: (rssi: number, tx_power: number) => pathLoss(rssi, tx_power, 2.0),
+// Lernfähiger Umgebungsfaktor n (echter Zustand, persistiert).
+const LEARN_KEY = 'uhal.ble.learned_n';
+function loadLearnedN(): number {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(LEARN_KEY);
+      const v = raw === null ? NaN : Number(raw);
+      if (Number.isFinite(v) && v >= 1.5 && v <= 6.0) return v;
+    }
+  } catch {
+    /* ignorieren */
+  }
+  return 2.0;
+}
+function saveLearnedN(n: number): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(LEARN_KEY, String(n));
+    }
+  } catch {
+    /* ignorieren */
+  }
+}
+let learnedN = loadLearnedN();
+
+/** 1:1-Umsetzung der Rust-Algorithmen (wasm-ble/src/lib.rs). */
+const JS_IMPLEMENTATION: BLEWasmExports = {
+  calculate_distance: (rssi: number, tx_power: number) => pathLoss(rssi, tx_power, learnedN),
   calculate_distance_env: (rssi: number, tx_power: number, n: number) => pathLoss(rssi, tx_power, n),
   calc_exact_distance: (rssi: number, tx_power: number, rssi_ref: number, dist_ref: number) => {
     if (Math.abs(rssi - rssi_ref) < 0.001) return dist_ref;
-    const dEst = pathLoss(rssi, tx_power, 2.0);
-    const dRefEst = pathLoss(rssi_ref, tx_power, 2.0);
+    const dEst = pathLoss(rssi, tx_power, learnedN);
+    const dRefEst = pathLoss(rssi_ref, tx_power, learnedN);
     return dEst * (dist_ref / dRefEst);
   },
   batch_distances: (rssi_array: Float64Array, tx_power: number) => {
     const out = new Float64Array(rssi_array.length);
     for (let i = 0; i < rssi_array.length; i++) {
-      out[i] = pathLoss(rssi_array[i], tx_power, 2.0);
+      out[i] = pathLoss(rssi_array[i], tx_power, learnedN);
     }
     return out;
   },
   learn_from_feedback: (rssi_ref: number, dist_ref: number, rssi_new: number, dist_new: number) => {
-    if (dist_ref <= 0 || dist_new <= 0 || Math.abs(rssi_ref - rssi_new) < 0.001) return 2.0;
+    if (dist_ref <= 0 || dist_new <= 0 || Math.abs(rssi_ref - rssi_new) < 0.001) return learnedN;
     const ratio = dist_new / dist_ref;
-    if (ratio <= 0) return 2.0;
+    if (ratio <= 0) return learnedN;
     const n = (rssi_ref - rssi_new) / (10.0 * Math.log10(ratio));
-    return Math.max(1.5, Math.min(6.0, n));
+    learnedN = Math.max(1.5, Math.min(6.0, n));
+    saveLearnedN(learnedN);
+    return learnedN;
   },
-  get_learned_n: () => 2.0,
+  get_learned_n: () => learnedN,
 };
 
 /**
- * Lädt das WASM-Modul oder liefert die verifizierte JS-Simulation.
+ * Lädt das WASM-Modul oder liefert die verifizierte JS-Implementierung.
  */
 export async function loadBLEWasm(): Promise<BLEWasmExports> {
   try {
@@ -66,14 +95,15 @@ export async function loadBLEWasm(): Promise<BLEWasmExports> {
           if (typeof testVal === 'number' && testVal > 0 && Math.abs(testVal - 2.0) < 1.0) {
             return exports;
           }
-        } catch { /* ungültiges WASM, Fallback */ }
+        } catch {
+          /* ungültiges WASM, Fallback */
+        }
       }
     }
   } catch {
-    // Silently fall through to verified JS bridge
+    // Kein WASM verfügbar → verifizierte JS-Implementierung
   }
-  // Falls kein echtes .wasm gefunden / geladen wird, liefern wir die geprüfte Simulation
-  return JS_SIMULATION;
+  return JS_IMPLEMENTATION;
 }
 
-export { JS_SIMULATION as bleWasmVerifiedSimulation };
+export { JS_IMPLEMENTATION as bleWasmJsImplementation };
