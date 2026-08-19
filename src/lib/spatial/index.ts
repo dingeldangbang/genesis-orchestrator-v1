@@ -45,3 +45,17 @@ export type {
 } from './persistence';
 export { exportSpatial, filterForExport, SUPPORTED_EXPORT_FORMATS, toPoints } from './exporters';
 export type { ExportFormat, ExportPoint } from './exporters';
+
+// Wand-/Menschen-Erkennung (reale Sensorfusion, keine Erfindung)
+export { discriminate, formatDiscrimination } from './discrimination';
+export type { DiscriminationClass, DiscriminationInput, DiscriminationResult } from './discrimination';
+
+// UWB TDoA/AoA & Wi-Fi RTT (reale Berechnungen + Fallback-Strategie)
+export { aoaLocate, rttToDistanceMeters, selectFallback, tdoaLocate } from './uwb';
+export type { AoaMeasurement, FallbackContext, FallbackDecision, TdoaMeasurement, UwbAnchor } from './uwb';
+
+// Embedded-Optimierungen (Fixed-Point Q16.16, Float16, adaptives Rendering)
+export { FIXED_SCALE, fixedAdd, fixedDiv, fixedFromFloat, fixedMult, fixedSub, fixedToFloat } from './fixedpoint';
+export { compressPositions, decompressPositions, floatToHalf, halfToFloat } from './float16';
+export { AdaptiveFrameGate, scanIntervalForState } from './adaptive';
+export type { ScanState } from './adaptive';

@@ -15,13 +15,15 @@ import {
   SpatialStore,
   calibratePathLoss,
   colorForType,
+  discriminate,
+  formatDiscrimination,
   knnLocate,
   localize,
   rssiToDistance,
   exportSpatial,
   SPATIAL_COLORS,
 } from '../lib/spatial';
-import type { Anchor, Fingerprint, PathLossCalibration, SemanticType } from '../lib/spatial';
+import type { Anchor, DiscriminationResult, Fingerprint, PathLossCalibration, SemanticType } from '../lib/spatial';
 
 type Tab = 'view' | 'positioning' | 'data';
 
@@ -98,6 +100,17 @@ export default function SpatialPanel({ onClose }: { onClose: () => void }) {
   const [liveX, setLiveX] = useState('');
   const [liveY, setLiveY] = useState('');
   const [liveVersion, setLiveVersion] = useState(0);
+
+  // Wand-/Menschen-Erkennung (reale Messwerte)
+  const [discHeight, setDiscHeight] = useState('');
+  const [discAspect, setDiscAspect] = useState('');
+  const [discMoving, setDiscMoving] = useState(false);
+  const [discSpeed, setDiscSpeed] = useState('');
+  const [discBreath, setDiscBreath] = useState('');
+  const [discTemp, setDiscTemp] = useState('');
+  const [discArea, setDiscArea] = useState('');
+  const [discVolume, setDiscVolume] = useState('');
+  const [discResult, setDiscResult] = useState<DiscriminationResult | null>(null);
 
   // Daten-Tab
   const [exportFormat, setExportFormat] = useState('ply');
@@ -287,6 +300,30 @@ export default function SpatialPanel({ onClose }: { onClose: () => void }) {
     setMessage(`✅ Live-Objekt (${liveKind}) NUR im Speicher – wird niemals persistiert (DSGVO).`);
   }
 
+  function runDiscrimination() {
+    const numOrNull = (v: string): number | undefined => {
+      if (v.trim() === '') return undefined;
+      const n = Number(v.replace(',', '.'));
+      return Number.isFinite(n) ? n : undefined;
+    };
+    const result = discriminate({
+      heightM: numOrNull(discHeight),
+      aspectRatio: numOrNull(discAspect),
+      isMoving: discMoving,
+      speedMs: numOrNull(discSpeed),
+      breathingHz: numOrNull(discBreath),
+      temperatureC: numOrNull(discTemp),
+      areaM2: numOrNull(discArea),
+      volumeM3: numOrNull(discVolume),
+    });
+    setDiscResult(result);
+    if (result.classification === 'person' || result.classification === 'animal') {
+      setMessage(`🟢 ${formatDiscrimination(result)} – wird NICHT persistiert (nur Live-View).`);
+    } else {
+      setMessage(`✅ ${formatDiscrimination(result)}`);
+    }
+  }
+
   function runExport() {
     if (!sessionId) {
       setMessage('❌ Export: keine aktive Session.');
@@ -454,6 +491,35 @@ export default function SpatialPanel({ onClose }: { onClose: () => void }) {
                   <div><span className={labelCls}>Y</span><input className={inputCls} value={liveY} onChange={(e) => setLiveY(e.target.value)} /></div>
                 </div>
                 <button className={btnCls} onClick={addLiveObject}>Live anzeigen</button>
+              </div>
+
+              {/* Wand-/Menschen-Erkennung */}
+              <div className="glass-card p-4">
+                <div className="text-xs font-black text-white mb-2">🧠 Erkennung & Unterscheidung (Wand/Mensch/Tier)</div>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <div><span className={labelCls}>Höhe (m)</span><input className={inputCls} value={discHeight} onChange={(e) => setDiscHeight(e.target.value)} placeholder="z. B. 1.75" /></div>
+                  <div><span className={labelCls}>Breite/Höhe</span><input className={inputCls} value={discAspect} onChange={(e) => setDiscAspect(e.target.value)} placeholder="z. B. 0.5" /></div>
+                  <div><span className={labelCls}>Tempo (m/s)</span><input className={inputCls} value={discSpeed} onChange={(e) => setDiscSpeed(e.target.value)} placeholder="z. B. 1.2" /></div>
+                  <div><span className={labelCls}>Atem (Hz)</span><input className={inputCls} value={discBreath} onChange={(e) => setDiscBreath(e.target.value)} placeholder="0.15–0.4" /></div>
+                  <div><span className={labelCls}>Temperatur (°C)</span><input className={inputCls} value={discTemp} onChange={(e) => setDiscTemp(e.target.value)} placeholder="z. B. 36.5" /></div>
+                  <div><span className={labelCls}>Fläche (m²)</span><input className={inputCls} value={discArea} onChange={(e) => setDiscArea(e.target.value)} placeholder="für Wand/Boden" /></div>
+                  <div><span className={labelCls}>Volumen (m³)</span><input className={inputCls} value={discVolume} onChange={(e) => setDiscVolume(e.target.value)} placeholder="für Möbel" /></div>
+                  <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                    <input type="checkbox" checked={discMoving} onChange={(e) => setDiscMoving(e.target.checked)} className="accent-emerald-500" />
+                    bewegt sich
+                  </label>
+                </div>
+                <button className={btnCls} onClick={runDiscrimination}>Klassifizieren (reale Sensorfusion)</button>
+                {discResult && (
+                  <div className="mt-2 text-[10px] font-mono space-y-1">
+                    <div className={`font-bold ${discResult.classification === 'person' || discResult.classification === 'animal' ? 'text-emerald-200' : discResult.classification === 'unknown' ? 'text-slate-400' : 'text-cyan-200'}`}>
+                      → {discResult.classification.toUpperCase()} · Konfidenz {(discResult.confidence * 100).toFixed(0)} % · {discResult.persistable ? 'persistierbar' : 'NICHT persistierbar (DSGVO)'}
+                    </div>
+                    {discResult.evidence.map((ev, i) => (
+                      <div key={i} className="text-slate-500">· {ev}</div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>

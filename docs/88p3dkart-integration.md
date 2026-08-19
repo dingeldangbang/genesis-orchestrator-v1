@@ -21,6 +21,11 @@ Anforderung statt Fantasiedaten.
 | `correlation.ts` | Geräte-Korrelation: MAC (0.95), RSSI-Kreuzkorrelation (0.70), Jaccard auf Service-UUIDs (0.80), zeitliche Koinzidenz (0.65), Fuzzy-Fusion (Schwelle 0.85) | ✅ real |
 | `sync.ts` | Random-Broadcast-Konsens (Konvergenz gegen Mittelwert), batterieoptimierte Scan-Intervalle (1 s/5 s/60 s/100 ms) | ✅ real |
 | `sha256.ts` | Echte SHA-256 (crypto.subtle + reine TS-Implementierung) | ✅ real |
+| `discrimination.ts` | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum + Sensorfusion (mmWave-Atem, Thermik, Geometrie), Konfidenz + Evidenz | ✅ real |
+| `uwb.ts` | Wi-Fi RTT (d = RTT·c/2), UWB-TDoA (hyperbolische Least-Squares-Ortung), AoA-Triangulation, Fallback-Strategie (§5.3) | ✅ real (Rechnungen; Messwerte von Hardware/Operator) |
+| `fixedpoint.ts` | Fixed-Point-Arithmetik Q16.16 für Embedded-Ziele (§6.1) | ✅ real |
+| `float16.ts` | IEEE-Half-Komprimierung für Punktwolken (§4.2, 50 % Speicher) | ✅ real |
+| `adaptive.ts` | Adaptives Rendering (FPS-Messung, Ziel 30→25→20→15) + Scan-Intervalle (§5.2/§6.3) | ✅ real |
 | `colors.ts` | Farbschema (Grau/Blau/Grün/Rot/Gelb), Geometrie-Klassifikation (Person/Tier/Wand/Boden/Möbel), Persistierbarkeits-Regel | ✅ real |
 | `persistence.ts` | Web-Umsetzung des SQLite-Schemas: Sessions, Voxel, Devices, Audit, Checkpoints (SHA-256), Retention, DSGVO-Auskunft/-Löschung | ✅ real |
 | `exporters.ts` | Echte Dateierzeugung: PLY, OBJ, STL (ASCII), GLTF 2.0 (JSON + Base64-Buffer); IFC meldet native Anforderung | ✅ real |
@@ -65,3 +70,27 @@ hart ab; Exporter filtern diese Typen zusätzlich.
 | IFC-Export | Native IFC-Bibliothek | Host/Native |
 
 Alle übrigen Bestandteile laufen real in der APK (Web-View).
+
+## ✅ Integriert (bis einschließlich vor „Geplant")
+
+Alle oben gelisteten Module plus: Pfadverlust-Kalibrierung, Hampel/
+Median/Moving-Average, LoRa-Kette, Geräte-Korrelation (Fuzzy-Fusion),
+Konsens-Synchronisation, Farbkodierung & DSGVO-Persistenz, Exporter,
+Erkennung & Unterscheidung von Wänden/Menschen
+([`wall-person-discrimination.md`](wall-person-discrimination.md)),
+UWB-TDoA/AoA-/RTT-Berechnungen inkl. Fallback-Tabelle, Fixed-Point,
+Float16, adaptives Rendering.
+
+## 🚧 Geplant (bewusst NICHT Teil dieser Version)
+
+Gemäß Spezifikations-Abschnitt „Geplant" — erst nach Hardware-Anbindung
+bzw. Modell-Verfügbarkeit:
+
+| Bestandteil | Abhängigkeit |
+|---|---|
+| TinyML-Classifier (MobilenetV3, `person_tier_classifier.tflite`) | Modell-Datei + TFLite-Runtime auf dem Gerät |
+| Synchronisierte Übertragungen (Sub-µs, RTS-Slots) | Mesh-Firmware/Hardware-Zeitsynchronisation |
+| Hierarchical Z-Buffer / GPU-Occlusion-Culling | Native GPU-Pipeline |
+| Quadtree-Streaming mit Chunk-Loader (SQLite-WAL) | Native DB-Anbindung |
+| Poisson-Rekonstruktion / Marching Cubes (Mesh-Generierung) | Rechenintensive native Bibliothek |
+| UWB-TDoA/AoA-Messwerte live | UWB-Hardware (Berechnungen selbst sind bereits real umgesetzt, siehe `uwb.ts`) |

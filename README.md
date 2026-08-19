@@ -80,6 +80,18 @@ RBAC-Rollen (L0–L5) mit Action-Matrix und Fehler-Hierarchie
 
 ---
 
+## 🧠 Erkennung & Unterscheidung von Wänden und Menschen
+
+Neu (Dokument-Spezifikation): reale Sensorfusion-Klassifikation im Panel
+**🗺️ 3D-Raum** — Geometrie-Entscheidungsbaum + mmWave-Atemfrequenz
+(Person 0.15–0.4 Hz / Tier 0.3–1.5 Hz) + Thermik (36.5 °C vs. 37.5–39.5 °C),
+Konfidenz + Evidenz, ohne Messwerte ehrlich `unknown`. Personen/Tiere
+bleiben Live-only (DSGVO). TinyML-Modell gehört zum Geplant-Abschnitt.
+
+- Details: [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md)
+
+---
+
 ## 📚 Ergänzende Dokumentation
 
 | Dokument | Inhalt |
@@ -94,6 +106,7 @@ RBAC-Rollen (L0–L5) mit Action-Matrix und Fehler-Hierarchie
 | [`docs/uhal-agentdock-integration.md`](docs/uhal-agentdock-integration.md) | UHAL Automotive OS × AgentDock: Nodes, Tools, Workflows, Agenten, Flutter-Bridges |
 | [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md) | 88P3dKart: Kalman/Trilateration/EKF/Fingerprinting, Farbkodierung, Persistenz & DSGVO |
 | [`docs/regulation-access.md`](docs/regulation-access.md) | Regelwerk: Betriebsgelände-Geofence, EDM-Gerätebindung, Kenntnisnachweis, RBAC, Lockout & Audit |
+| [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md) | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum, mmWave-Atem, Thermik, DSGVO |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
 Die Web-App ist außerdem **offline-fähig** (Service Worker, App-Shell-Caching,
