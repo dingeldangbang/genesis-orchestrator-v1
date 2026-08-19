@@ -62,6 +62,24 @@ Neu: Button **„🗺️ 3D-Raum“** im Header. Vollständige, reale Umsetzung 
 
 ---
 
+## 🔐 Regelwerk & Zugangskontrolle (reglementiertes EDM-Gerät)
+
+Die Benutzung des Honeywell CT45P-X0N ist **stark reglementiert**: nur auf
+dem Betriebsgelände, keine einfache Nutzung durch Dritte. Die App startet
+daher hinter einem Zugangs-Gate mit drei zwingenden, realen Nachweisen:
+
+1. **Betriebsgelände (Geofence)** – echte Standortprüfung, fail-closed
+2. **EDM-Gerätebindung** – BLE-Pairing oder Werks-Gerätecode + Laufzeit-Kennung (SHA-256)
+3. **Kenntnisnachweis** – Einweisungs-Test (≥ 80 %), Zertifikat 12 Monate gültig
+
+Dazu: Lockout nach 5 Fehlversuchen (15 Minuten), persistiertes Zugangs-Audit,
+RBAC-Rollen (L0–L5) mit Action-Matrix und Fehler-Hierarchie
+(`src/lib/regulation/`, zuvor nur dokumentiert, jetzt real umgesetzt).
+
+- Details: [`docs/regulation-access.md`](docs/regulation-access.md)
+
+---
+
 ## 📚 Ergänzende Dokumentation
 
 | Dokument | Inhalt |
@@ -75,6 +93,7 @@ Neu: Button **„🗺️ 3D-Raum“** im Header. Vollständige, reale Umsetzung 
 | [`docs/enterprise-node-database.md`](docs/enterprise-node-database.md) | Getunnelt erreichbare Abfrageknotenpunkte (MCP, API, Web-Hook, Notebook, Inferenz) |
 | [`docs/uhal-agentdock-integration.md`](docs/uhal-agentdock-integration.md) | UHAL Automotive OS × AgentDock: Nodes, Tools, Workflows, Agenten, Flutter-Bridges |
 | [`docs/88p3dkart-integration.md`](docs/88p3dkart-integration.md) | 88P3dKart: Kalman/Trilateration/EKF/Fingerprinting, Farbkodierung, Persistenz & DSGVO |
+| [`docs/regulation-access.md`](docs/regulation-access.md) | Regelwerk: Betriebsgelände-Geofence, EDM-Gerätebindung, Kenntnisnachweis, RBAC, Lockout & Audit |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
 
 Die Web-App ist außerdem **offline-fähig** (Service Worker, App-Shell-Caching,
