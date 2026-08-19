@@ -9,9 +9,9 @@ import logging
 
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
 
 from agents.universal_agent import UniversalAgent
+from models import DeviceAction, DeviceSearch
 from services.source_manager import SourceManager
 
 logging.basicConfig(level=logging.INFO)
@@ -25,17 +25,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-class DeviceSearch(BaseModel):
-    device_id: str
-    context: dict = {}
-
-
-class DeviceAction(BaseModel):
-    type: str
-    device_id: str
-    message: str | None = None
 
 
 @app.on_event("startup")

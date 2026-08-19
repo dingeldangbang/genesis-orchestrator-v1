@@ -61,6 +61,20 @@ export interface AgentEvent {
 
 export type AgentEventHandler = (event: AgentEvent) => void;
 
+/**
+ * Individuelle Push-Entscheidung pro Gerät (Spezifikation: Push
+ * individuell pro Gerät). Nur aktive Geräte mit aktiviertem Push
+ * lösen Benachrichtigungen aus.
+ */
+export function shouldNotifyDevice(
+  device: { active: boolean; pushEnabled: boolean } | undefined,
+  eventType: AgentEvent['type'],
+): boolean {
+  if (!device) return false;
+  if (!device.active || !device.pushEnabled) return false;
+  return eventType === 'found';
+}
+
 export class UniversalAgent {
   private timer: ReturnType<typeof setInterval> | null = null;
   private stopAt: number | null = null;

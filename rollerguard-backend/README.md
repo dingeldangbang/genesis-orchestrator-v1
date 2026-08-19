@@ -46,3 +46,29 @@ melden `available: false` mit dem echten Grund — es werden **keine
 Fundpositionen erfunden**. Personenbezogene Quellen (Optik/Biometrie)
 sind standardmäßig deaktiviert und erfordern eine dokumentierte
 Rechtsgrundlage (z. B. Einwilligung bei der Vermisstensuche).
+
+## Aktionen (Spezifikation)
+
+`POST /api/action` unterstützt: `alarm` (akustischer Chirp — in der App
+real über WebAudio), `motor_off`, `battery_disconnect`, `send_message`.
+Hardware-Aktionen erfordern eine aktive Geräte-Verbindung über die
+native Brücke und melden dies ehrlich.
+
+## Knowledge Base (SQLite)
+
+`services/knowledge_base.py` persistiert Whitelist und Log-Trace in
+SQLite (`whitelist`/`logs`). Getestet: CRUD, Upsert, Log-Abruf.
+
+## MQTT-Broker (Phase 1 der Spezifikation)
+
+`mqtt/` enthält die Mosquitto-Referenz (SSL auf Port 8883):
+
+```bash
+cd mqtt
+# Zertifikate nach certs/ legen, dann:
+docker compose up -d
+```
+
+Der Agent kann Fund-Ereignisse auf einen Topic publishen; Clients
+(APK/Web) abonnieren sie. Die APK arbeitet offline-first und benötigt
+den Broker nicht zwingend.

@@ -104,3 +104,28 @@ keine Fake-Karte gezeichnet** — ehrlicher Offline-Zustand.
 | APK-Bereitstellung via GitHub Releases | ✅ bewährte Tag-Pipeline |
 | FastAPI-Backend (Host) | ✅ Referenz-Implementierung |
 | MQTT-Broker mit SSL | ⚠️ Host-Setup (siehe Spezifikation Phase 1, nicht Teil der APK) |
+
+## Aktionen auf Zielgeräten (`actions.ts`)
+
+| Aktion | Umsetzung |
+|---|---|
+| `chirp` / `alarm` | **Realer akustischer Chirp** über WebAudio (Frequenz-Sweep, tatsächlich hörbar); ohne AudioContext ehrliche Meldung |
+| `send_message` | Erfordert aktive Geräte-Verbindung → ehrliche native-Anforderung |
+| `motor_off` / `battery_disconnect` | Erfordert aktive Geräte-Verbindung → ehrliche native-Anforderung |
+
+UI: Pro Whitelist-Gerät Aktions-Buttons (🔔 Alarm/Chirp, 💬 Nachricht,
+⚙ Motor aus, 🔋 Batterie trennen) mit Log-Trace-Eintrag.
+
+## Individuelle Push-Benachrichtigungen
+
+`shouldNotifyDevice(device, eventType)`: Benachrichtigungen nur für
+**aktive** Geräte mit **aktiviertem** Push und nur bei **Funden** —
+keine pauschalen Benachrichtigungen (Spezifikation: „individuell pro
+Gerät").
+
+## Backend-Erweiterung
+
+- `models.py`: gemeinsame Pydantic-Modelle (`DeviceSearch`, `DeviceAction`)
+- `services/knowledge_base.py`: SQLite-Persistenz für Whitelist + Logs
+  (CRUD/Upsert getestet)
+- `mqtt/`: Mosquitto-Referenz mit SSL (Port 8883) als Host-Setup

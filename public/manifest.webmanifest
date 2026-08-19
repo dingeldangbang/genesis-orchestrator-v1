@@ -17,9 +17,19 @@
   ],
   "shortcuts": [
     {
-      "name": "RollerGuard",
+      "name": "Suche",
       "url": "./",
-      "description": "Universelle Ortung"
+      "description": "Gerät suchen (RollerGuard)"
+    },
+    {
+      "name": "Whitelist",
+      "url": "./",
+      "description": "Geräte verwalten"
+    },
+    {
+      "name": "Karte",
+      "url": "./",
+      "description": "OpenStreetMap-Fundpositionen"
     }
   ]
 }

@@ -6,12 +6,13 @@
  * nicht verfügbare Quellen werden mit ihrer echten Anforderung gelistet.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { universalAgent, type AgentConfig, type AgentEvent } from '../lib/rollerguard/agent';
+import { universalAgent, shouldNotifyDevice, type AgentConfig, type AgentEvent } from '../lib/rollerguard/agent';
 import { whitelistStore, DEVICE_ICONS, type WhitelistDevice } from '../lib/rollerguard/whitelist';
 import { recursiveLearner } from '../lib/rollerguard/learning';
 import { logTrace, type LogEntry } from '../lib/rollerguard/logtrace';
 import { detectSourceAvailability, ROLLERGUARD_SOURCES, REQUIREMENT_LABELS } from '../lib/rollerguard/sources';
 import type { ComprehensiveSearchResult } from '../lib/rollerguard/search';
+import { executeAction, type ActionResult } from '../lib/rollerguard/actions';
 import { osmTileXY } from '../lib/spatial/geo';
 
 type Tab = 'dashboard' | 'galerie' | 'karte' | 'agent' | 'log';
@@ -63,14 +64,18 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
           setMapCenter({ lat: event.result.bestLocation.lat as number, lng: event.result.bestLocation.lng as number });
         }
       }
-      // Push-Benachrichtigung (real, wenn erlaubt)
-      if (event.type === 'found') {
-        try {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            new Notification('RollerGuard Pro', { body: event.message });
+      // Push-Benachrichtigung: individuell pro Gerät (pushEnabled + aktiv),
+      // nur bei Funden – keine pauschalen Benachrichtigungen.
+      if (event.type === 'found' && event.targetId) {
+        const device = whitelistStore.list().find((d) => d.id === event.targetId);
+        if (shouldNotifyDevice(device, event.type)) {
+          try {
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              new Notification('RollerGuard Pro', { body: event.message });
+            }
+          } catch {
+            /* Push nicht verfügbar */
           }
-        } catch {
-          /* Push nicht verfügbar */
         }
       }
     });
@@ -104,6 +109,15 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
     } catch {
       refresh();
     }
+  }, [refresh]);
+
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+
+  const runAction = useCallback(async (device: WhitelistDevice, type: 'alarm' | 'send_message' | 'motor_off' | 'battery_disconnect') => {
+    const result: ActionResult = await executeAction({ deviceId: device.id, type });
+    logTrace.log('action', `${device.icon} ${device.shortName}: ${type} → ${result.detail}`, device.id);
+    setActionMsg(`${device.shortName}: ${result.detail}`);
+    refresh();
   }, [refresh]);
 
   const availability = useMemo(() => detectSourceAvailability(), []);
@@ -295,7 +309,14 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
                         </label>
                         {res && <span className={res.found ? 'text-emerald-300' : 'text-slate-500'}>{res.found ? '✔ zuletzt gefunden' : '✘ zuletzt nicht gefunden'}</span>}
                       </div>
-                      <button onClick={() => void manualSearch(d)} className={btnCls}>🔍 Jetzt suchen (alle Quellen)</button>
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => void manualSearch(d)} className={btnCls}>🔍 Jetzt suchen</button>
+                        <button onClick={() => void runAction(d, 'alarm')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-700 text-white hover:brightness-110 transition">🔔 Alarm (Chirp)</button>
+                        <button onClick={() => void runAction(d, 'send_message')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">💬 Nachricht</button>
+                        <button onClick={() => void runAction(d, 'motor_off')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">⚙ Motor aus</button>
+                        <button onClick={() => void runAction(d, 'battery_disconnect')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">🔋 Batterie trennen</button>
+                      </div>
+                      {actionMsg && <div className="mt-2 text-[10px] font-mono text-orange-200">{actionMsg}</div>}
                     </div>
                   );
                 })}

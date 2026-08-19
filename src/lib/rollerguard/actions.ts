@@ -1,0 +1,131 @@
+/**
+ * RollerGuard Pro – Aktions-Ausführung auf Zielgeräten.
+ *
+ * Lokal real ausführbar: akustischer Chirp (Alarm/Hupe) über WebAudio —
+ * ein tatsächlich hörbarer Ton, keine Simulation.
+ * Native-Aktionen (Motor, Batterie, Nachrichtenversand an externe
+ * Geräte) erfordern die Geräte-Verbindung über die native Brücke und
+ * melden ehrlich diese Anforderung.
+ */
+
+export type ActionType = 'chirp' | 'alarm' | 'send_message' | 'motor_off' | 'battery_disconnect';
+
+export interface DeviceActionRequest {
+  deviceId: string;
+  type: ActionType;
+  message?: string;
+}
+
+export interface ActionResult {
+  success: boolean;
+  detail: string;
+  executedBy: 'webaudio' | 'native-required';
+}
+
+export interface ChirpOptions {
+  durationMs?: number;
+  startHz?: number;
+  endHz?: number;
+  repeats?: number;
+}
+
+/**
+ * Spielt einen echten akustischen Chirp (Frequenz-Sweep) über WebAudio.
+ * Ohne AudioContext (Laufzeit ohne Audio) wird ehrlich gemeldet, dass
+ * kein Ton ausgegeben werden kann.
+ */
+export async function playChirp(options: ChirpOptions = {}): Promise<ActionResult> {
+  const win: any = typeof window !== 'undefined' ? window : {};
+  const Ctx = win.AudioContext || win.webkitAudioContext;
+  if (!Ctx) {
+    return {
+      success: false,
+      detail: 'AudioContext nicht verfügbar – kein Ton abspielbar',
+      executedBy: 'native-required',
+    };
+  }
+
+  const durationMs = options.durationMs ?? 600;
+  const startHz = options.startHz ?? 800;
+  const endHz = options.endHz ?? 2400;
+  const repeats = Math.max(1, options.repeats ?? 2);
+
+  try {
+    const ctx = new Ctx();
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+    const now = ctx.currentTime;
+    const period = durationMs / 1000;
+
+    for (let i = 0; i < repeats; i++) {
+      const t0 = now + i * (period + 0.08);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startHz, t0);
+      osc.frequency.exponentialRampToValueAtTime(endHz, t0 + period);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.4, t0 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + period);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + period + 0.01);
+    }
+
+    const totalMs = repeats * (durationMs + 80);
+    setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, totalMs + 100);
+
+    return {
+      success: true,
+      detail: `Chirp ausgegeben: ${repeats}× ${durationMs} ms, ${startHz}→${endHz} Hz`,
+      executedBy: 'webaudio',
+    };
+  } catch (e) {
+    return {
+      success: false,
+      detail: `Audio-Fehler: ${e instanceof Error ? e.message : String(e)}`,
+      executedBy: 'webaudio',
+    };
+  }
+}
+
+/**
+ * Führt eine Geräte-Aktion aus. Chirp/Alarm laufen real über WebAudio;
+ * alle Hardware-Aktionen melden ehrlich die native Anforderung.
+ */
+export async function executeAction(action: DeviceActionRequest): Promise<ActionResult> {
+  switch (action.type) {
+    case 'chirp':
+      return playChirp({ durationMs: 400, repeats: 1 });
+    case 'alarm':
+      return playChirp({ durationMs: 600, repeats: 3 });
+    case 'send_message':
+      return {
+        success: false,
+        detail: `Nachrichtenversand an ${action.deviceId} erfordert eine aktive Geräte-Verbindung über die native Brücke.`,
+        executedBy: 'native-required',
+      };
+    case 'motor_off':
+      return {
+        success: false,
+        detail: `Motor-Steuerung für ${action.deviceId} erfordert eine aktive Geräte-Verbindung über die native Brücke.`,
+        executedBy: 'native-required',
+      };
+    case 'battery_disconnect':
+      return {
+        success: false,
+        detail: `Batterie-Trennung für ${action.deviceId} erfordert eine aktive Geräte-Verbindung über die native Brücke.`,
+        executedBy: 'native-required',
+      };
+    default:
+      return {
+        success: false,
+        detail: `Unbekannte Aktion: ${String((action as DeviceActionRequest).type)}`,
+        executedBy: 'native-required',
+      };
+  }
+}

@@ -9,6 +9,7 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from services.knowledge_base import KnowledgeBase
 from services.learning_engine import RecursiveLearner
 from services.source_manager import SourceManager
 
@@ -34,9 +35,8 @@ class UniversalAgent:
     def __init__(self) -> None:
         self.source_manager = SourceManager()
         self.learning_engine = RecursiveLearner()
+        self.knowledge_base = KnowledgeBase()
         self.is_running = False
-        self.logs: List[Dict[str, Any]] = []
-        self.whitelist: List[Dict[str, Any]] = []
         self.config: Dict[str, Any] = {
             "duration": "unlimited",
             "interval": 30,
@@ -55,8 +55,15 @@ class UniversalAgent:
                     if not device.get("active", True):
                         continue
                     result = await self.comprehensive_search(
-                        device.get("id", ""), {"sources": available}
+                        device.get("mac") or device.get("id", ""), {"sources": available}
                     )
+                    if result.get("found"):
+                        self.knowledge_base.add_log(
+                            datetime.now().isoformat(),
+                            "found",
+                            f"{device.get('short_name', device.get('id'))} gefunden",
+                            device.get("id"),
+                        )
                     if self.config["learning_mode"]:
                         for source_id, data in result.get("all_sources", {}).items():
                             self.learning_engine.record(source_id, bool(data.get("found")))
@@ -109,16 +116,20 @@ class UniversalAgent:
         return {"received": data, "status": "ok"}
 
     async def log_action(self, action: Dict[str, Any], result: Dict[str, Any]) -> None:
-        self.logs.append(
-            {"time": datetime.now().isoformat(), "action": action, "result": result}
+        self.knowledge_base.add_log(
+            datetime.now().isoformat(),
+            "action",
+            f"{action.get('type')} → {result.get('success', False)}",
+            action.get("device_id"),
         )
 
     def get_logs(self, limit: int = 100) -> List[Dict[str, Any]]:
-        return self.logs[-limit:]
+        return self.knowledge_base.get_logs(limit)
 
     def get_whitelist(self) -> List[Dict[str, Any]]:
-        return self.whitelist
+        return self.knowledge_base.get_whitelist()
 
     def update_whitelist(self, devices: List[Dict[str, Any]]) -> Dict[str, Any]:
-        self.whitelist = devices
+        for device in devices:
+            self.knowledge_base.upsert_device(device)
         return {"updated": len(devices)}
