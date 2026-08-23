@@ -9,6 +9,12 @@ class AppLogger {
     if (enabled) developer.log(message, name: 'UHAL.debug');
   }
 
+  // Aliases used by existing UHAL/Stitch feature modules.
+  static void d(String message) => debug(message);
+  static void i(String message) => info(message);
+  static void e(String message, [Object? error, StackTrace? stackTrace]) =>
+      AppLogger.error(message, error, stackTrace);
+
   static void info(String message) {
     if (enabled) developer.log(message, name: 'UHAL.info');
   }

@@ -15,6 +15,7 @@ Referenz/Vertrag mit versioniert — der Build dieses Repositories
 | `lib/features/ai_agent/presentation/providers/agentdock_provider.dart` | Riverpod-Provider/Notifier/Use-Cases |
 | `lib/features/ai_agent/presentation/pages/agentdock_screen.dart` | AgentDock-UI (Fahrzeug-, Workflow-Auswahl) |
 | `lib/core/hardware/hardware_bridge.dart` | MethodChannel-Bridge `com.uhal.hardware` (BLE/USB/CAN/WiFi/NFC/ADB/mDNS) |
+| `lib/core/hardware/uhal_ble_adapter.dart` | Stitch-kompatibler BLE-Adapter auf Basis des gemeinsamen Hardware-Vertrags |
 | `lib/core/hardware/hardware_provider.dart` | Riverpod-Provider für Hardware-Zugriff |
 
 ## Voraussetzungen im UHAL-Projekt
