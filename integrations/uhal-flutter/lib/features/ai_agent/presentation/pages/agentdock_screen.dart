@@ -21,8 +21,8 @@ class AgentDockScreen extends ConsumerStatefulWidget {
 }
 
 class _AgentDockScreenState extends ConsumerState<AgentDockScreen> {
-  String _selectedVehicle = 'CT45P-001';
-  final List<String> _vehicles = ['CT45P-001', 'CT45P-002', 'CT45P-003'];
+  final _vehicleController = TextEditingController();
+  String _selectedVehicle = '';
   String _selectedWorkflow = 'battery_diagnose';
   final List<String> _workflows = [
     'battery_diagnose',
@@ -30,6 +30,12 @@ class _AgentDockScreenState extends ConsumerState<AgentDockScreen> {
     'factory_reset',
     'calibration',
   ];
+
+  @override
+  void dispose() {
+    _vehicleController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -147,20 +153,14 @@ class _AgentDockScreenState extends ConsumerState<AgentDockScreen> {
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: AppDimens.sm),
-            Wrap(
-              spacing: AppDimens.sm,
-              children: _vehicles.map((vehicle) {
-                final isSelected = vehicle == _selectedVehicle;
-                return FilterChip(
-                  label: Text(vehicle),
-                  selected: isSelected,
-                  onSelected: (_) {
-                    setState(() => _selectedVehicle = vehicle);
-                  },
-                  backgroundColor: Colors.grey[800],
-                  selectedColor: AppColors.primary,
-                );
-              }).toList(),
+            TextField(
+              controller: _vehicleController,
+              onChanged: (value) => setState(() => _selectedVehicle = value.trim()),
+              decoration: const InputDecoration(
+                labelText: 'Fahrzeug-ID',
+                hintText: 'Reale Fahrzeug-ID eingeben',
+                border: OutlineInputBorder(),
+              ),
             ),
           ],
         ),
@@ -208,7 +208,7 @@ class _AgentDockScreenState extends ConsumerState<AgentDockScreen> {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: isRunning
+        onPressed: isRunning || _selectedVehicle.isEmpty
             ? null
             : () async {
                 final notifier = ref.read(agentDockNotifierProvider.notifier);

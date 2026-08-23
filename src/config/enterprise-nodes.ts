@@ -165,16 +165,32 @@ export function getAllNodeConfigs(): EnterpriseNode[] {
 }
 
 /**
- * Validate node endpoint connectivity (placeholder for actual implementation)
+ * Prüft den konfigurierten Knoten wirklich per Netzwerk-Request.
+ *
+ * Browser-CORS oder ein geschützter Endpoint sind kein Grund, Erfolg zu
+ * behaupten: nur ein HTTP-Status (auch 401/403 = Endpoint erreichbar) gilt
+ * als Verbindung. WebSocket-Knoten werden für den Healthcheck auf http(s)
+ * abgebildet; ein WS-Handshake gehört in die jeweilige native Bridge.
  */
 export async function validateNodeEndpoint(category: NodeCategory): Promise<boolean> {
   const node = ENTERPRISE_NODES[category];
+  const url = node.endpointUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+  if (typeof fetch !== 'function' || typeof AbortController === 'undefined') return false;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    // Implementation depends on node type and protocol
-    console.log(`Validating endpoint for ${node.nodeId}: ${node.endpointUrl}`);
-    return true;
-  } catch (error) {
-    console.error(`Endpoint validation failed for ${node.nodeId}:`, error);
+    const response = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+      // CORS darf nicht zu einem falschen „online“ führen.
+      mode: 'cors',
+    });
+    return response.status < 500;
+  } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }

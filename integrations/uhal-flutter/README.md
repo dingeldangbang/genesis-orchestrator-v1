@@ -15,14 +15,26 @@ Referenz/Vertrag mit versioniert — der Build dieses Repositories
 | `lib/features/ai_agent/presentation/providers/agentdock_provider.dart` | Riverpod-Provider/Notifier/Use-Cases |
 | `lib/features/ai_agent/presentation/pages/agentdock_screen.dart` | AgentDock-UI (Fahrzeug-, Workflow-Auswahl) |
 | `lib/core/hardware/hardware_bridge.dart` | MethodChannel-Bridge `com.uhal.hardware` (BLE/USB/CAN/WiFi/NFC/ADB/mDNS) |
+| `lib/core/hardware/uhal_ble_adapter.dart` | Stitch-kompatibler BLE-Adapter auf Basis des gemeinsamen Hardware-Vertrags |
 | `lib/core/hardware/hardware_provider.dart` | Riverpod-Provider für Hardware-Zugriff |
 
 ## Voraussetzungen im UHAL-Projekt
 
 - `flutter_riverpod`
+- Flutter SDK mit `services` und `material`
+
+Die benötigten projektinternen Hilfsdateien sind in dieser Referenz jetzt
+enthalten und können direkt übernommen werden. Zusätzlich registriert
+`android/UhalChannelRegistrar.kt` beide MethodChannels zentral im Flutter-
+Android-Host; die Registrierung liefert für noch nicht injizierte Treiber
+gezielt `NATIVE_REQUIRED` statt einen falschen Erfolg:
+
 - `lib/core/utils/logger.dart` mit `AppLogger`
 - `lib/app/theme/app_colors.dart` (`AppColors.primary/success/error`)
 - `lib/app/theme/app_dimensions.dart` (`AppDimens.sm/md/lg/radiusSm`)
+
+Die UI enthält keine voreingetragenen Fahrzeug- oder Gerätedaten mehr. Vor
+einem Workflow muss eine reale Fahrzeug-ID eingegeben werden.
 
 ## MethodChannel-Vertrag
 
@@ -56,5 +68,24 @@ mDNS (`mdnsDiscover`) plus Callbacks `onHardwareStatus`, `onDeviceDiscovered`, `
 1. `agentdock_provider.dart`: `AgentDockUseCases` ist lokal definiert
    (kein separater `domain/usecases`-Import), damit die Datei eigenständig kompiliert.
 2. `agentdock_screen.dart`: `import 'dart:convert';` ergänzt (JsonEncoder).
+
+## Registrierung im Flutter-Android-Host
+
+In `MainActivity.configureFlutterEngine` des separaten UHAL-Projekts:
+
+```kotlin
+UhalChannelRegistrar.register(
+    flutterEngine.dartExecutor.binaryMessenger,
+    this,
+)
+```
+
+Danach werden die realen Treiber an dieser Stelle injiziert. Für BLE sind
+Android-11-Berechtigungen (`BLUETOOTH`, `BLUETOOTH_ADMIN`,
+`ACCESS_FINE_LOCATION`) sowie ein echter `BluetoothLeScanner` erforderlich;
+CAN/USB/ADB/WiFi/NFC/mDNS benötigen jeweils den passenden Host-Treiber.
+Bis zur Treiber-Injektion antworten die registrierten Methoden explizit mit
+`NATIVE_REQUIRED`. Damit ist der Vertrag aktiv registriert, ohne Hardware-
+Ergebnisse zu simulieren.
 
 Details: [`../../docs/uhal-agentdock-integration.md`](../../docs/uhal-agentdock-integration.md)

@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.agent import Agent  # noqa: E402
+from utils.api_client import APIClient  # noqa: E402
 from utils.config import load_config  # noqa: E402
 from utils.model_backend import (  # noqa: E402
     BackendError, DeterministicBackend, LlamaCppBackend, OllamaBackend,
@@ -68,19 +69,23 @@ class TestScriptExecutor(unittest.TestCase):
 
 
 class TestStatusManager(unittest.TestCase):
-    def test_mock_fallback(self) -> None:
+    def test_offline_state_has_no_fabricated_data(self) -> None:
+        APIClient.configure("http://127.0.0.1:1")
         manager = StatusManager(poll_interval=0.5)
         manager.refresh()
-        self.assertGreaterEqual(len(manager.devices), 5)
-        self.assertGreaterEqual(len(manager.clients), 1)
-        self.assertGreaterEqual(manager.connected_devices(), 1)
-        self.assertIsInstance(manager.summary(), str)
-        self.assertIn("Geräte", manager.summary())
+        self.assertFalse(manager.backend_online)
+        self.assertEqual(manager.devices, [])
+        self.assertEqual(manager.clients, [])
+        self.assertEqual(manager.workflows, [])
+        self.assertEqual(manager.test_results, [])
+        self.assertEqual(manager.system_load, {})
+        self.assertIn("offline", manager.summary())
 
     def test_manual_workflows(self) -> None:
         manager = StatusManager(poll_interval=0.5)
         manager.refresh()
-        baseline = manager.active_workflows()  # Mock liefert 1 laufenden Workflow
+        baseline = manager.active_workflows()
+        self.assertEqual(baseline, 0)
         manager.add_workflow("test_wf", progress=10)
         self.assertEqual(manager.active_workflows(), baseline + 1)
         manager.update_workflow("test_wf", 100, "success")
@@ -124,7 +129,8 @@ class TestAgent(unittest.TestCase):
         self.assertIn("Gefundene Geräte", reply)
 
     def test_scan(self) -> None:
-        # Echten Scan vermeiden: Executor stubben (Antwort aber durchintentieren)
+        # Der Executor wird für diesen isolierten Intent-Test kontrolliert ersetzt;
+        # die Produktivimplementierung führt das registrierte Skript real aus.
         self.agent.executor.run = lambda *a, **k: ScriptResult(
             True, "SCAN_ERGEBNIS 10.0.0.0/24: 3 aktive Geräte\n  - 10.0.0.1", "", 0.0,
             "network_scan.py", 0, "12:00:00")
@@ -154,7 +160,7 @@ class TestAgent(unittest.TestCase):
         os.remove(path)
 
     def test_clear_cache(self) -> None:
-        # Anhang simulieren
+        # Temporäre Datei als kontrollierter Testinput
         with tempfile.NamedTemporaryFile(delete=False, suffix=".log") as f:
             f.write(b"test")
             tmp = f.name
@@ -164,10 +170,10 @@ class TestAgent(unittest.TestCase):
         self.assertGreaterEqual(count, 1)
 
     def test_stop_workflow(self) -> None:
-        self.agent.status.add_workflow("demo_task")
+        self.agent.status.add_workflow("test_task")
         reply = self.agent.ask("stoppe den Workflow")
         self.assertIn("Gestoppt", reply)
-        self.assertIn("demo_task", reply)
+        self.assertIn("test_task", reply)
 
     def test_fallback(self) -> None:
         reply = self.agent.ask("was ist die Hauptstadt von Frankreich?")

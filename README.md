@@ -17,7 +17,7 @@ Die App enthält jetzt eine chat-zentrierte Agenten-Steuerung:
     (~400 MB, q4) via transformers.js direkt im Browser/WebView – der Agent antwortet dann frei.
     Ohne Modell läuft die deterministische Skill-Engine (offline, sofort).
 - **Desktop-Konsole (Python/CustomTkinter):** siehe [`desktop/README.md`](desktop/README.md) –
-  gleiche Engine, zusätzlich Skripte-Galerie, Live-Status-Panel (WebSocket + Mock-Fallback)
+  gleiche Engine, zusätzlich Skripte-Galerie, Live-Status-Panel (WebSocket + ehrlicher Offline-Zustand)
   und lokales GGUF-Modell via llama.cpp/Ollama.
 
 ---
@@ -154,6 +154,7 @@ Notification-API + Service-Worker. FastAPI-Backend-Referenz in
 | [`docs/regulation-access.md`](docs/regulation-access.md) | Regelwerk: Betriebsgelände-Geofence, EDM-Gerätebindung, Kenntnisnachweis, RBAC, Lockout & Audit |
 | [`docs/wall-person-discrimination.md`](docs/wall-person-discrimination.md) | Erkennung & Unterscheidung von Wänden/Menschen: Entscheidungsbaum, mmWave-Atem, Thermik, DSGVO |
 | [`docs/mock-removal.md`](docs/mock-removal.md) | Mock-/Demo-Bereinigung: Ersetzungs-Tabelle, verifizierte Aktionsketten, native Grenzen |
+| [`docs/functional-inventory.md`](docs/functional-inventory.md) | Aktuelle Funktionsinventur, vollständige Aktionsketten und To-do-Status |
 | [`docs/rollerguard.md`](docs/rollerguard.md) | RollerGuard Pro: Quellen-Register, rekursives Lernen, Whitelist, OSM-Karte, Agent, Backend-Referenz |
 | [`docs/rollerguard-endpoints.md`](docs/rollerguard-endpoints.md) | RollerGuard: öffentliche Abfrageknoten (ip-api/maclookup), Zeitmuster-Lernen, Akustik-Ortung, NTAG-Logistik, Offline-Methoden |
 | [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md) | Flotte/Mesh/Sicherheit: Token-Anbindung, Plug-and-Play-Mesh, „Mach kein Auge", Provisionierung |

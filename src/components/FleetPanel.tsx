@@ -133,7 +133,7 @@ export default function FleetPanel({ onClose }: { onClose: () => void }) {
     setMessage(`✅ Broadcast „${msg.id}" erzeugt (TTL ${Math.round(mesh.config.messageTtlMs / 3600000)} h).`);
   }
 
-  function simulateJoin() {
+  function joinNode() {
     if (!peerId.trim()) return;
     mesh.receiveJoin({ id: peerId.trim(), name: `Knoten ${peerId.trim()}` });
     const delivered = mesh.deliverPending(peerId.trim());
@@ -303,7 +303,7 @@ export default function FleetPanel({ onClose }: { onClose: () => void }) {
               <div className="text-xs font-black text-white">🔗 Mesh-Knoten ({nodes.length})</div>
               <div className="flex gap-2">
                 <input className={inputCls} value={peerId} onChange={(e) => setPeerId(e.target.value)} placeholder="Knoten-ID (JOIN_ME)" />
-                <button className={btnCls} onClick={simulateJoin}>Beitritt</button>
+                <button className={btnCls} onClick={joinNode}>Beitritt</button>
               </div>
               {nodes.length === 0 ? (
                 <p className="text-[11px] font-mono text-slate-500">Noch keine Knoten – JOIN_ME-Beitritt oben starten.</p>

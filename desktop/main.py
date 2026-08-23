@@ -6,7 +6,7 @@ Login → Hauptfenster mit Chat, 6 Aktionsbuttons, Skripte-Galerie,
 Status-Panel (Live), Einstellungen (Systeminstruktionen + Modell).
 
 Backend (optional): Flask-API + WebSocket auf localhost:5000.
-Ohne Backend läuft alles offline mit Mock-Daten.
+Ohne Backend sind nur lokale Agent-Aktionen verfügbar; Statusdaten bleiben leer.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import threading
 import customtkinter as ctk
 
 from utils.agent import Agent
+from utils.api_client import APIClient
 from utils.config import load_config
 from utils.status_manager import StatusManager
 from views.chat import ChatView
@@ -60,9 +61,13 @@ class LoginDialog(ctk.CTkToplevel):
         self.name_entry.focus_set()
 
     def _login(self) -> None:
-        name = self.name_entry.get().strip() or "admin"
+        name = self.name_entry.get().strip()
+        if not name:
+            self.error_label.configure(text="Benutzername erforderlich.")
+            return
         role = self.role_menu.get()
-        # Passwort-Regel nur als Demo: admin-Rolle erfordert 'admin'
+        # Lokale Rollenwahl ist keine Backend-Authentifizierung; produktive Authentifizierung
+        # muss über das konfigurierte Backend erfolgen.
         if role == "admin" and name != "admin":
             self.error_label.configure(text="Für admin bitte Benutzername 'admin' verwenden.")
             return
@@ -90,6 +95,12 @@ class MainWindow(ctk.CTk):
 
         self.config_data = load_config()
         self.config_data["role"] = role
+        try:
+            APIClient.configure(str(self.config_data.get("backend_url", "http://localhost:5000")))
+        except ValueError as exc:
+            # Ungültige Konfiguration darf keine Verbindung zu einem falschen
+            # Ziel öffnen; Status bleibt leer und wird als offline angezeigt.
+            self.config_data["backend_url_error"] = str(exc)
         self.status = StatusManager(
             ws_url=self.config_data.get("ws_url", "ws://localhost:5000/ws/status"),
             poll_interval=float(self.config_data.get("poll_interval", 10.0)),

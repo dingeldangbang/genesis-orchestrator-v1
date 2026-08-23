@@ -6,9 +6,7 @@
 // ============================================================
 
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
 
 import '../utils/logger.dart';
 
@@ -25,6 +23,7 @@ class HardwareBridge {
 
   // ─── Device Discovery ──────────────────────────────────────────
   final _deviceDiscoveryController = StreamController<List<Map<String, dynamic>>>.broadcast();
+  final List<Map<String, dynamic>> _discoveredDevices = [];
   Stream<List<Map<String, dynamic>>> get deviceDiscoveryStream => _deviceDiscoveryController.stream;
 
   // ─── Telemetry ──────────────────────────────────────────────────
@@ -43,8 +42,12 @@ class HardwareBridge {
         break;
 
       case 'onDeviceDiscovered':
-        final device = call.arguments as Map<dynamic, dynamic>;
-        // Sammle Geräte und sende als Liste
+        final device = Map<String, dynamic>.from(call.arguments as Map);
+        final id = device['id'] ?? device['address'] ?? device['devicePath'];
+        _discoveredDevices.removeWhere((item) => id != null &&
+            (item['id'] ?? item['address'] ?? item['devicePath']) == id);
+        _discoveredDevices.add(device);
+        _deviceDiscoveryController.add(List.unmodifiable(_discoveredDevices));
         break;
 
       case 'onTelemetry':
@@ -403,6 +406,7 @@ class HardwareBridge {
   // ============================================================
 
   void dispose() {
+    _channel.setMethodCallHandler(null);
     _hardwareStatusController.close();
     _deviceDiscoveryController.close();
     _telemetryController.close();
