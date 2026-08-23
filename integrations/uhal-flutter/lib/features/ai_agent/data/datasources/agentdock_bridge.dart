@@ -5,10 +5,7 @@
 // Honeywell CT45P-X0N, Android 11). Siehe ../README.md.
 // ============================================================
 
-import 'dart:convert';
-import 'dart:async';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../../../core/utils/logger.dart';
 
@@ -150,13 +147,15 @@ class AgentDockBridge {
     }
   }
 
-  Future<void> closeSession(String sessionId) async {
+  Future<Map<String, dynamic>> closeSession(String sessionId) async {
     try {
-      await _channel.invokeMethod('closeSession', {
+      final result = await _channel.invokeMethod('closeSession', {
         'sessionId': sessionId,
       });
+      return Map<String, dynamic>.from(result as Map);
     } catch (e) {
       AppLogger.error('[AgentDock] closeSession fehlgeschlagen: $e');
+      return {'success': false, 'error': e.toString()};
     }
   }
 

@@ -20,9 +20,17 @@ Referenz/Vertrag mit versioniert — der Build dieses Repositories
 ## Voraussetzungen im UHAL-Projekt
 
 - `flutter_riverpod`
+- Flutter SDK mit `services` und `material`
+
+Die benötigten projektinternen Hilfsdateien sind in dieser Referenz jetzt
+enthalten und können direkt übernommen werden:
+
 - `lib/core/utils/logger.dart` mit `AppLogger`
 - `lib/app/theme/app_colors.dart` (`AppColors.primary/success/error`)
 - `lib/app/theme/app_dimensions.dart` (`AppDimens.sm/md/lg/radiusSm`)
+
+Die UI enthält keine voreingetragenen Fahrzeug- oder Gerätedaten mehr. Vor
+einem Workflow muss eine reale Fahrzeug-ID eingegeben werden.
 
 ## MethodChannel-Vertrag
 
