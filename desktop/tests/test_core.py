@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.agent import Agent  # noqa: E402
+from utils.api_client import APIClient  # noqa: E402
 from utils.config import load_config  # noqa: E402
 from utils.model_backend import (  # noqa: E402
     BackendError, DeterministicBackend, LlamaCppBackend, OllamaBackend,
@@ -69,6 +70,7 @@ class TestScriptExecutor(unittest.TestCase):
 
 class TestStatusManager(unittest.TestCase):
     def test_offline_state_has_no_fabricated_data(self) -> None:
+        APIClient.configure("http://127.0.0.1:1")
         manager = StatusManager(poll_interval=0.5)
         manager.refresh()
         self.assertFalse(manager.backend_online)

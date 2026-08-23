@@ -70,11 +70,23 @@ python -m unittest discover -s tests -v     # 23 Tests, ohne GUI
 
 ## Backend-Anbindung
 
-Die Konsole fragt ein optionales Backend auf `localhost:5000` ab
+Für sofort aktive Live-Systemdaten ist ein lokaler Adapter enthalten:
+
+```bash
+python backend.py --host 127.0.0.1 --port 5000
+python main.py
+```
+
+`backend.py` liefert ausschließlich den realen Hostnamen, den lokalen
+Erreichbarkeitsstatus und die Betriebssystem-Messwerte aus `/proc` bzw. der
+OS-Last. Es gibt keine Demo-Geräte und keine synthetischen Workflows. Für
+BLE/USB/CAN/ADB-Geräte wird die produktive UHAL-/Discovery-Bridge an dieselben
+API-Endpunkte angebunden.
+
+Die Konsole fragt die konfigurierte Backend-URL ab
 (`/api/devices`, `/api/clients`, `/api/workflows`, `/api/tests`, `/api/system`,
-WebSocket `/ws/status`). Ist kein Backend erreichbar, zeigt die Konsole einen ehrlichen leeren Offline-Zustand
-(erkennbar an „offline“ in der Status-Bar). Für produktive Daten muss das Backend
-unter der konfigurierten URL erreichbar sein.
+WebSocket `/ws/status`). Ist kein Backend erreichbar, zeigt die Konsole einen
+ehrlichen leeren Offline-Zustand (erkennbar an „offline“ in der Status-Bar).
 
 ## Projektstruktur
 
