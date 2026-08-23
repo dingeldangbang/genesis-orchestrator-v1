@@ -24,7 +24,10 @@ Referenz/Vertrag mit versioniert — der Build dieses Repositories
 - Flutter SDK mit `services` und `material`
 
 Die benötigten projektinternen Hilfsdateien sind in dieser Referenz jetzt
-enthalten und können direkt übernommen werden:
+enthalten und können direkt übernommen werden. Zusätzlich registriert
+`android/UhalChannelRegistrar.kt` beide MethodChannels zentral im Flutter-
+Android-Host; die Registrierung liefert für noch nicht injizierte Treiber
+gezielt `NATIVE_REQUIRED` statt einen falschen Erfolg:
 
 - `lib/core/utils/logger.dart` mit `AppLogger`
 - `lib/app/theme/app_colors.dart` (`AppColors.primary/success/error`)
@@ -65,5 +68,24 @@ mDNS (`mdnsDiscover`) plus Callbacks `onHardwareStatus`, `onDeviceDiscovered`, `
 1. `agentdock_provider.dart`: `AgentDockUseCases` ist lokal definiert
    (kein separater `domain/usecases`-Import), damit die Datei eigenständig kompiliert.
 2. `agentdock_screen.dart`: `import 'dart:convert';` ergänzt (JsonEncoder).
+
+## Registrierung im Flutter-Android-Host
+
+In `MainActivity.configureFlutterEngine` des separaten UHAL-Projekts:
+
+```kotlin
+UhalChannelRegistrar.register(
+    flutterEngine.dartExecutor.binaryMessenger,
+    this,
+)
+```
+
+Danach werden die realen Treiber an dieser Stelle injiziert. Für BLE sind
+Android-11-Berechtigungen (`BLUETOOTH`, `BLUETOOTH_ADMIN`,
+`ACCESS_FINE_LOCATION`) sowie ein echter `BluetoothLeScanner` erforderlich;
+CAN/USB/ADB/WiFi/NFC/mDNS benötigen jeweils den passenden Host-Treiber.
+Bis zur Treiber-Injektion antworten die registrierten Methoden explizit mit
+`NATIVE_REQUIRED`. Damit ist der Vertrag aktiv registriert, ohne Hardware-
+Ergebnisse zu simulieren.
 
 Details: [`../../docs/uhal-agentdock-integration.md`](../../docs/uhal-agentdock-integration.md)
