@@ -15,6 +15,8 @@ import type { ComprehensiveSearchResult } from '../lib/rollerguard/search';
 import { executeAction, playAlertForDevice, type ActionResult } from '../lib/rollerguard/actions';
 import { checkEndpoints, ipGeolocate, macOuiLookup, type EndpointCheck, type IpGeoResult, type OuiResult } from '../lib/rollerguard/endpoints';
 import { patternLearner, type TemporalPattern } from '../lib/rollerguard/patterns';
+import { checkBackend, type BackendStatus } from '../lib/rollerguard/backendClient';
+import { getBackendBase, setBackendBase } from '../config/rollerguardBackend';
 import { checkInLog, readNfcTag, webNfcAvailable } from '../lib/rollerguard/checkin';
 import { listenForChirp, type AcousticResult } from '../lib/rollerguard/acoustic';
 import { osmTileXY } from '../lib/spatial/geo';
@@ -78,6 +80,10 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
   const [logs, setLogs] = useState<LogEntry[]>(logTrace.list());
   const [learning, setLearning] = useState<Record<string, { attempts: number; successes: number; weight: number; lastUsed: string }>>(recursiveLearner.summary());
 
+  // Backend-Anbindung (FastAPI, offline-first: ohne Backend alles lokal)
+  const [backend, setBackend] = useState<BackendStatus | null>(null);
+  const [backendUrl, setBackendUrl] = useState(getBackendBase());
+
   // Galerie-Formular
   const [newName, setNewName] = useState('');
   const [newIcon, setNewIcon] = useState('🛴');
@@ -123,6 +129,24 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
       universalAgent.setEventHandler(() => undefined);
     };
   }, []);
+
+  // Ehrlichen Backend-Status beim Öffnen des Panels prüfen
+  useEffect(() => {
+    let active = true;
+    void checkBackend().then((s) => {
+      if (active) setBackend(s);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const testBackend = useCallback(async () => {
+    const base = setBackendBase(backendUrl);
+    setBackend({ state: 'checking', detail: 'Verbindung wird geprüft …', latencyMs: null, base });
+    const s = await checkBackend(base);
+    setBackend(s);
+  }, [backendUrl]);
 
   const toggleAgent = useCallback(async () => {
     if (universalAgent.isRunning()) {
@@ -472,6 +496,40 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
               <div className="text-[11px] font-mono text-slate-400 space-y-1">
                 <div>Intervall: <b className="text-orange-200">{agentConfig.intervalSec}s</b> · Priorität: <b className="text-orange-200">{agentConfig.priority}</b></div>
                 <div>Dauer: <b className="text-orange-200">{agentConfig.duration === 'unlimited' ? 'unbegrenzt' : `${agentConfig.duration} min`}</b> · Lernen: <b className="text-orange-200">{agentConfig.learningMode ? 'aktiv' : 'aus'}</b></div>
+              </div>
+              {/* Backend-Anbindung (FastAPI, optional) */}
+              <div className="text-[11px] font-mono border-t border-slate-700/40 pt-2 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                    backend?.state === 'online' ? 'bg-emerald-400'
+                    : backend?.state === 'checking' ? 'bg-amber-400 animate-pulse'
+                    : 'bg-slate-500'}`} />
+                  <span className={backend?.state === 'online' ? 'text-emerald-300' : 'text-slate-400'}>
+                    {backend === null
+                      ? 'Backend: wird geprüft …'
+                      : backend.state === 'online'
+                        ? `Backend online · ${backend.latencyMs} ms`
+                        : backend.state === 'unconfigured'
+                          ? 'Backend: nicht konfiguriert (Offline-Modus)'
+                          : `Backend offline · ${backend.detail}`}
+                  </span>
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    value={backendUrl}
+                    onChange={(e) => setBackendUrl(e.target.value)}
+                    onBlur={() => { setBackendBase(backendUrl); void checkBackend(backendUrl).then(setBackend); }}
+                    placeholder="http://<host>:8000"
+                    spellCheck={false}
+                    className="flex-1 min-w-0 bg-slate-900/60 border border-slate-700/50 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 outline-none focus:border-orange-400/60"
+                  />
+                  <button
+                    onClick={() => void testBackend()}
+                    className="px-3 py-1.5 rounded-lg bg-orange-500/15 border border-orange-400/30 text-orange-200 hover:bg-orange-500/25 transition-colors"
+                  >
+                    Testen
+                  </button>
+                </div>
               </div>
               {devices.length === 0 && (
                 <div className="text-[11px] font-mono text-amber-200 bg-amber-950/40 border border-amber-700/40 rounded-lg px-3 py-2">

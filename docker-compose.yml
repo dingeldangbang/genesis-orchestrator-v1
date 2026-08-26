@@ -1,0 +1,85 @@
+# DinGelSchwinG NEXUS-BUILDER – Produktion (docker compose)
+#
+#   export SECRET_KEY=$(openssl rand -hex 32)
+#   docker compose up --build
+#
+# Frontend → Vite Preview (:4173) oder eigene Build-Pipeline;
+# NGINX-Reverse-Proxy: deploy/nginx.conf (HSTS + WS-Upgrade).
+
+services:
+  auth:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: python server/app.py
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY setzen: openssl rand -hex 32}
+      AUTH_PORT: "5000"
+      DB_PATH: /data/data.db
+    volumes:
+      - platform-data:/data
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+
+  pty-bridge:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: python server/pty_bridge.py
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?}
+      PTY_PORT: "8765"
+      DB_PATH: /data/data.db
+      SSH_KEY_PATH: /secrets/ssh/id_ed25519
+    volumes:
+      - platform-data:/data
+      - ./deploy/ssh:/secrets/ssh:ro   # optionale SSH-Keys (nicht versioniert)
+      - /dev:/dev                       # serielle Geräte (ttyACM*)
+    ports:
+      - "8765:8765"
+    restart: unless-stopped
+
+  discovery:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: python server/discovery.py
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?}
+      DISCOVERY_PORT: "8766"
+      DB_PATH: /data/data.db
+    # mDNS/BLE brauchen Host-Netzwerk (Hinweis README: ggf. Port-Konflikt prüfen)
+    network_mode: host
+    volumes:
+      - platform-data:/data
+      - /dev:/dev
+    restart: unless-stopped
+
+  status:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: python server/status_board.py
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?}
+      STATUS_PORT: "8767"
+      DB_PATH: /data/data.db
+    volumes:
+      - platform-data:/data
+    ports:
+      - "8767:8767"
+    restart: unless-stopped
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: sh -c "npm ci --no-audit && npm run build && npm run preview -- --host 0.0.0.0 --port 4173"
+    ports:
+      - "4173:4173"
+    restart: unless-stopped
+
+volumes:
+  platform-data:

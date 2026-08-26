@@ -44,3 +44,12 @@ desktop/data/system_instruction_custom.txt
 # Python-Artefakte
 __pycache__/
 *.pyc
+
+# Plattform: Laufzeit-Artefakte
+data.db
+data.db-wal
+data.db-shm
+.pids/
+.logs/
+releases/
+rollerguard-backend/rollerguard.db

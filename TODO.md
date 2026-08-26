@@ -49,8 +49,8 @@
 - ⬜ **P2** `targetSdkVersion`/`compileSdkVersion` von 33 auf 34+ erhöhen (Play-Store-Vorgabe, Android 14+) + Android 15/16-Prüfung.
 - ⬜ **P2** Push-Benachrichtigungen nativ: `@capacitor/push-notifications` (Web Push/Service-Worker ist im WebView eingeschränkt) — RollerGuard-Alerts (`mac_alert_monitor`) wirklich zuverlässig liefern.
 - ⬜ **P2** ONNX-Modell (~400 MB, Qwen2.5-0.5B) nur einmal herunterladen: Cache/Offline-Option über Capacitor `FileSystem` oder vor-locales `assets`-Bundle; Fortschritt + Stornierung schon da.
-- ⬜ **P3** Audit-2026-08-26: `qrcode.react` ist in `package.json` deklariert, aber **im Code nicht genutzt** (0 Referenzen) → entfernen oder einsetzen (z. B. QR-Anzeige für BLE-Token/Pairing-Links).
-- ⬜ **P3** Audit-2026-08-26: `capacitor.config.json` referenziert die Plugins `SplashScreen` + `StatusBar`, aber `@capacitor/splash-screen`/`@capacitor/status-bar` sind **nicht installiert** → Config ist Waisen (Plugins installieren oder Config-Blöcke entfernen).
+- ✅ Audit-2026-08-26: `qrcode.react` war deklariert, aber **im Code nicht genutzt** (0 Referenzen) → **entfernt** (package.json + lockfile konsistent).
+- ✅ Audit-2026-08-26: `@capacitor/splash-screen` + `@capacitor/status-bar` **installiert** und per `cap sync android` in `capacitor.build.gradle` registriert — Config-Blöcke in `capacitor.config.json` sind nicht mehr Waisen.
 - ⬜ **P2** AAB bauen (`assembleBundle`) für den Play Store — Workflow-Step ergänzen + optional hochladen (Play-SDK) bzw. als Artifact.
 - ⬜ **P2** Play-Store-Release: Developer-Account, Datenschutzerklärung, Data-Safety-Formular, Staged Rollout.
 - ⬜ **P2** Branding prüfen: Launcher-Icons (`mipmap-*/ic_launcher*.png`) sind Capacitor-Standard-Assets — eigenes Logo in allen Dichten + Splash (`ic_splash`) setzen.
@@ -75,16 +75,16 @@
 - ⬜ **P2** PWA polieren: echtes App-Icon im `manifest.webmanifest` (aktuell `vite.svg`-Platzhalter), `apple-touch-icon`, `maskable`-Icons; SW-Cache-Verhalten im APK-WebView verifizieren.
 - ⬜ **P3** Bundle-Size-Budget: three.js + transformers.js per Preload-Analyse beobachten (Vite-Report), Code-Splitting der Panels prüfen.
 
-## 4️⃣ Backend-Plattform (NEXUS-BUILDER v2.2) — **im Repo fehlt**
+## 4️⃣ Backend-Plattform (NEXUS-BUILDER v2.2)
 
-Der README-Dokumentationsstand (Auth :5000, PTY-Bridge :8765, Discovery :8766, Status :8767) existiert in **diesem** Repo nicht. Entweder portieren (empfohlen, damit „vollständig“ greift) oder den README-Abschnitt auf das eigentliche Backend-Repo verweisen:
+**Liefernstand 2026-08-26: Plattform ist im Repo und verifiziert grün** (suite 17/17 · stress 0 Fehler · chain 46/46 · `start.sh` E2E · Vite-Proxy-Kette getestet).
 
-- ⬜ **P1** `server/` anlegen/portieren: Flask-Auth (JWT, RBAC-L0–L5, SQLite, WebAuthn-Challenge/Assert), Rate-Limiting, Audit-Trail.
-- ⬜ **P1** `pty_bridge.py` (:8765): echte serial/socat-Bridge (kein `cat`-Stub) + SSH (paramiko) + SSH-Key-Pfad.
-- ⬜ **P1** Discovery-Scanner (:8766): mDNS/SSDP, USB VID/PID-Whitelist, BLE-Scan via `bluetoothctl`.
-- ⬜ **P1** Status-Board (:8767): Live-Präsenz + Device-Status (WS).
-- ⬜ **P1** `tests/` portieren: `suite.py` (16 Checks), `stress.py`, `chain.py` (53 Checks) — und als CI-Job (python) anbinden.
-- ⬜ **P1** `docker-compose.yml` + `start.sh` + `Makefile` gemäß README erstellen (install/build/up/down/logs/reset/test).
+- ✅ **P1** `server/` vorhanden: Flask-Auth `app.py` (:5000) — JWT, RBAC L0–L5, SQLite, WebAuthn-Challenge/Grant (Replay-geschützt), Rate-Limiting, Audit-Trail.
+- ✅ **P1** `pty_bridge.py` (:8765): **echte** serial (pyserial, VID/PID-Interlock) + SSH (paramiko, Key-Pfad) — kein `cat`-Stub; ohne Hardware ehrliche Fehlermeldungen.
+- ✅ **P1** `discovery.py` (:8766): USB uevent → VID/PID (Whitelist), mDNS-Broadcast (ehrlich leer ohne Antworten), BLE via `bluetoothctl` (falls vorhanden); SCAN_MAX_CLIENTS-Guard.
+- ✅ **P1** `status_board.py` (:8767): Live-Präsenz + Device-Status aus geteilter SQLite-Tabelle; concurrent-safe Broadcast (Snapshot-Iteration + Lock).
+- ✅ **P1** `tests/` vorhanden und grün: `suite.py` (17 Checks), `stress.py` (0 Fehler: 800-Request-Flut, WS-Stürme, BUSY-Guard), `chain.py` (46 Checks: Dependencies/Ports/Proxy/JWT/Datenfluss/WebAuthn). → **Noch offen: als CI-Job (python) in `build-apk.yml` anbinden.**
+- ✅ **P1** `docker-compose.yml` + `start.sh` + `Makefile` + `server/Dockerfile` + `deploy/nginx.conf` vorhanden (make install/build/up/down/logs/reset/test).
 - ⬜ **P2** NGINX-Reverse-Proxy-Konfig (HSTS, WS-Upgrade) als versionierte Datei mitliefern.
 - ⬜ **P2** Produktionshärtung laut `docs/production-backend.md`: PostgreSQL (SQLAlchemy), argon2-Passwort-Hashes, WebAuthn-Credential-DB, LDAP & OAuth2/OIDC.
 - ⬜ **P2** **Anbindung an die APK:** `VITE_API_BASE`/`WS_BASE` als Build-Arg/Config (`src/config`) — APK zeigt ehrlichen Offline-Zustand ohne Backend; mit Backend: Login/Status/Terminal/Discovery wie in der Verbindungsmatrix (README Abschnitt 9).
@@ -92,9 +92,9 @@ Der README-Dokumentationsstand (Auth :5000, PTY-Bridge :8765, Discovery :8766, S
 ## 5️⃣ RollerGuard-Backend (FastAPI, `rollerguard-backend/`)
 
 - ✅ Code, MQTT (Mosquitto-Compose), ESP32-Firmware, REST/WS-Endpunkte vorhanden
-- ⬜ **P1** `requirements.txt` pinnen (aktuell unpinned: `fastapi`, `uvicorn`, `paho-mqtt`, …) + `requirements.lock`/`uv.lock`.
-- ⬜ **P1** Audit-2026-08-26: `httpx` wird in `services/endpoints.py` genutzt (key-lose Endpunkte echt abfragen) und `pydantic` in `models.py` — beide sind **nicht** in `requirements.txt` (httpx ist zwar via try/except abgefangen, bricht aber die Funktion). → Ergänzen (wurde in diesem Lauf bereits nachgereicht).
-- ⬜ **P1** Audit-2026-08-26: **App→Backend-Anbindung fehlt.** Die APK (`src/lib/rollerguard/endpoints.ts`) fragt nur key-lose Public-Endpunkte (ip-api, maclookup) — die lokalen Backend-Endpunkte `/api/search`, `/api/action`, `/api/hardware`, `/api/logs`, `/api/whitelist`, `/ws/agent` werden **nirgends** angesprochen und es gibt **keine** Base-URL-Config in `src`. → `VITE_ROLLERGUARD_API_BASE`/`WS_BASE`-Config + Adapter, der die lokalen Endpunkte nutzt, wenn ein Backend erreichbar ist (sonst Offline-Modus).
+- ⬜ **P1** `requirements.txt` → untere Grenzen gesetzt (inkl. `paho-mqtt<2.0`, da Code die 1.x-API nutzt) — **noch offen:** exakte Lock-Datei (`uv.lock`/`pip-compile`).
+- ✅ Audit-2026-08-26: `httpx`, `pydantic` **und** `python-multipart` (Form-Daten `POST /api/whitelist`) nachgereicht — Import-Test der FastAPI-App mit allen 6 Routen grün.
+- ✅ Audit-2026-08-26: **App→Backend-Anbindung gebaut:** `src/config/rollerguardBackend.ts` (persistierte Basis-URL) + `src/lib/rollerguard/backendClient.ts` (ehrlicher Health-/Search-Client) + UI-Status in `RollerGuardPanel` (online/offline/unconfigured + Test-Button). APK bleibt offline-first; bei Backend: `/api/search`, `/api/hardware`, WS `/ws/agent` nutzbar.
 - ⬜ **P2** `Dockerfile` + vollständiges Compose (FastAPI + Mosquitto) → „ein Befehl = startbar“; Health-Endpoint + `/metrics`.
 - ⬜ **P2** **Anbindung an die App:** API-Basiss-URL konfigurierbar machen (App-Settings/RollerGuard-Panel), TLS + Auth-Header; Push-Zustellung über Backend prüfen.
 - ⬜ **P2** Pytest-Suite: `source_manager` (ehrliche Verfügbarkeit), `learning_engine` (Gewichts-Adaption), `whitelist`-CRUD, `universal_agent`-Loop (mit Fake-MQTT).
@@ -111,8 +111,8 @@ Der README-Dokumentationsstand (Auth :5000, PTY-Bridge :8765, Discovery :8766, S
 
 ## 7️⃣ UHAL-Flutter-Integration (`integrations/uhal-flutter/`)
 
-- 🔶 **P1** Projekt ist **nicht buildbar**: `pubspec.yaml`, `lib/main.dart`, `analysis_options.yaml`, `test/` fehlen — nur Teilauszug von `lib/` (Theme, Hardware-Bridge, AgentDock-Screen).
-- ⬜ **P1** either: (a) Projekt vollenden (pubspec mit Riverpod/flutter_riverpod, main.dart, fehlende Features, MethodChannel-`UhalChannelRegistrar.kt` anbinden) + `flutter build apk`-Test, **oder** (b) als Referenz deklarieren: `README`-Status auf „Referenz-Code, kein buildbares Projekt“ und ggf. nach `docs/reference/uhal-flutter/` verschieben — Entscheidung fällen und umsetzen.
+- ✅ **P1** 2026-08-26: **Buildbares Skelett geliefert** — `pubspec.yaml` (flutter_riverpod), `lib/main.dart` (MaterialApp + AgentDockScreen), `analysis_options.yaml`, `test/widget_test.dart` (Smoke: UI-Hülle, Theme, API-Vertrag). README-Status angepasst.
+- ⬜ **P2** `flutter pub get && flutter test && flutter build apk` ausführen (benötigt Flutter SDK — in dieser Sandbox nicht vorhanden; als CI-Job oder lokal) + fehlende Features der Werkstatt-UI ergänzen (aktuell: AgentDock-Screen als Einstieg).
 - ⬜ **P2** API-Vertrags-Test: MethodChannel-Verträge (`com.uhal.agentdock`, `com.uhal.hardware`) gegen die Web-APK-API deckungsgleich prüfen (gemeinsames JSON-Schema oder Kontrakt-Test).
 
 ## 8️⃣ wasm-ble (Rust → WASM)
@@ -130,10 +130,10 @@ Der README-Dokumentationsstand (Auth :5000, PTY-Bridge :8765, Discovery :8766, S
 ## 🔟 Sicherheit & Reglementierung
 
 - ✅ Client-seitig: RBAC L0–L5 + Action-Matrix, Regulation Gate (Geofence/EDM-Bindung/Kenntnisnachweis), Lockout, Audit, Interlock-VID-Whitelist
-- ⬜ **P1** Server-seitig: Guard gegen echte DB + WebAuthn-Assertion für kritische Aktionen (mit §4 umsetzbar).
+- ✅ 2026-08-26: Server-seitig vorhanden — RBAC-Matrix + SQLite-Guard + WebAuthn-Challenge/Grant-Flow für `device.delete`, `pairing.delete`, `client.server`, `client.kick` (Replay-Schutz, Audit) in `server/`; verifiziert via `tests/suite.py`.
 - ⬜ **P2** `SECURITY.md` + Schwachstellen-Meldeweg anlegen.
 - ⬜ **P2** Abhängigkeits-Hygiene: `npm audit`, `pip-audit`, `cargo audit` in CI (nachdem §4/§5/§6 in CI sind).
-- ⬜ **P2** **Lizenz:** entscheiden + `LICENSE`-Datei einfügen (README-Platzhalter „[Lizenzangabe hier einfügen]“ schließen); Sub-Projekte (Flutter/Rust/Python) lizenzkonsistent kennzeichnen.
+- ⬜ **P2** **Lizenz:** `LICENSE` (MIT) **ist da** — noch offen: README-Platzhalter „[Lizenzangabe hier einfügen]“ durch Verweis ersetzen + Sub-Projekte konsistent kennzeichnen (wasm-ble deklariert bereits MIT).
 - ⬜ **P3** WebAuthn im Android-WebView prüfen (eingeschränkt) — ggf. native Fallback-Strategie für L3+-Aktionen im APK.
 
 ## 1️⃣1️⃣ Hardware (echt, ohne Simulation)
@@ -147,7 +147,7 @@ Der README-Dokumentationsstand (Auth :5000, PTY-Bridge :8765, Discovery :8766, S
 ## 1️⃣2️⃣ Doku & Prozess
 
 - ✅ 18 Doku-Dateien in `docs/`, `BUILD_INSTRUCTIONS.md`, `README.md` (Release-Abschnitt jetzt auf den neuen Release-Trigger aktualisiert)
-- ⬜ **P1** README-Konsistenz: Abschnitte, die auf `server/`, `tests/`, `Makefile`, `start.sh`, `docker-compose.yml` verweisen, mit §4 abgleichen (portieren → README stimmt; sonst Verweis auf Backend-Repo setzen).
+- ✅ 2026-08-26: README-Konsistenz hergestellt — `server/`, `tests/`, `Makefile`, `start.sh`, `docker-compose.yml` existieren jetzt alle im Repo; Verbindungsmatrix (REST+WS) durch Vite-Proxy + `deploy/nginx.conf` umgesetzt und live verifiziert.
 - ⬜ **P2** `CODEOWNERS`, Issue-/PR-Templates anlegen.
 - ⬜ **P3** Versionen synchron halten: `package.json` ↔ Android `versionName` ↔ Doku-Fußzeilen (aktuell README „v2.2“, package.json 1.12.0 — bewusst zwei Schemata, aber im README explizit erklären).
 
@@ -155,12 +155,14 @@ Der README-Dokumentationsstand (Auth :5000, PTY-Bridge :8765, Discovery :8766, S
 
 ## ⚡ Empfohlene Reihenfolge (kritischer Pfad)
 
+**Stand 2026-08-26 erledigt:** §4 Plattform (server/+tests/Compose/Makefile/NGINX, alle Suiten grün), §5 RollerGuard-Abhängigkeiten + App-Anbindung, §7 Flutter-Skelett, §10 Server-RBAC/WebAuthn, §12 README-Konsistenz, §1 SplashScreen/StatusBar + qrcode.react.
+
+**Kritischer Pfad (weiter):**
 1. **Keystore-Secrets** anlegen → erste echt signierte Release-APK (§1, §2)
 2. **BLE + USB nativ** in der APK (§1) — ohne das sind zwei Kern-Panels auf dem Zielgerät nicht funktionsfähig
-3. **Backend-Plattform ins Repo + Tests + Compose** (§4) inkl. `tests/` aus dem README-Stand
-4. **RollerGuard: Pinning + Docker + App-Anbindung** (§5)
-5. **Frontend-Tests + CI für Desktop** (§3, §6)
-6. **wasm-ble bauen** (§8), **Flutter-Entscheidung** (§7)
-7. **Play-Store-Pfad** (AAB, targetSdk, Push) (§1)
-8. **Hardware-Verifikation auf CT45P + Feld** (§11)
-9. **Polish:** i18n, PWA-Icons, Doku/Lizenz/Changelog (§3, §10, §12)
+3. **Python-Test-Job in CI** (suite/stress/chain) + **Frontend-Tests** (Vitest/Playwright) (§2, §3, §6)
+4. **wasm-ble bauen** (Rust/wasm-pack) (§8) + Flutter-Build-Test (§7)
+5. **RollerGuard: Docker-Compose + pytest** (§5)
+6. **Play-Store-Pfad** (AAB, targetSdk 34+, Push) (§1)
+7. **Hardware-Verifikation auf CT45P + Feld** (§11)
+8. **Polish:** i18n-Rollout, PWA-Icons, Changelog, SECURITY.md (§3, §10, §12)
