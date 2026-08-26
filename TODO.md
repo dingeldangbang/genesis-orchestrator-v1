@@ -23,6 +23,21 @@
 - ✅ RollerGuard-Backend (FastAPI + MQTT + ESP32-Firmware) als Code vorhanden
 - ✅ Monitoring-Stack-Configs (Prometheus/Loki/Grafana/Alertmanager/Promtail + Dashboard)
 
+**Verifiziert OK (Audit 2026-08-26):**
+
+| Prüfung | Ergebnis |
+|---|---|
+| Frontend: 144 relative Imports | ✅ alle auflösbar |
+| Frontend: genutzte npm-Pakete | ✅ alle in `package.json` deklariert |
+| i18n `de.json`/`en.json` | ✅ 1:1 deckungsgleich (11 Keys) |
+| Doku-Links (README/BUILD_INSTRUCTIONS/desktop/docs/, 36 Stellen) | ✅ alle Ziel-Dateien vorhanden |
+| Android: `gradle-wrapper.jar` + `gradlew` | ✅ vorhanden und versioniert |
+| Android: Plugins | ✅ `capacitor-app/device/network` npm ↔ `capacitor.build.gradle` konsistent, MainActivity Standard |
+| PWA | ✅ Manifest in `index.html` gelinkt, Service Worker registriert (`src/lib/pwa.ts`) |
+| Desktop: Python-Imports vs. `requirements.txt` | ✅ alle gedeckt (`llama_cpp` optional via try/except, dokumentiert) |
+| Compose-Dateien (RollerGuard-MQTT, Monitoring) | ✅ alle referenzierten Config-Dateien vorhanden |
+| GitHub-Bot-Permissions | ✅ Branch-Push, PR, Kommentare · ❌ `.github/workflows/` (keine `workflows`-Scope) |
+
 ---
 
 ## 1️⃣ Android-App & APK
@@ -34,6 +49,8 @@
 - ⬜ **P2** `targetSdkVersion`/`compileSdkVersion` von 33 auf 34+ erhöhen (Play-Store-Vorgabe, Android 14+) + Android 15/16-Prüfung.
 - ⬜ **P2** Push-Benachrichtigungen nativ: `@capacitor/push-notifications` (Web Push/Service-Worker ist im WebView eingeschränkt) — RollerGuard-Alerts (`mac_alert_monitor`) wirklich zuverlässig liefern.
 - ⬜ **P2** ONNX-Modell (~400 MB, Qwen2.5-0.5B) nur einmal herunterladen: Cache/Offline-Option über Capacitor `FileSystem` oder vor-locales `assets`-Bundle; Fortschritt + Stornierung schon da.
+- ⬜ **P3** Audit-2026-08-26: `qrcode.react` ist in `package.json` deklariert, aber **im Code nicht genutzt** (0 Referenzen) → entfernen oder einsetzen (z. B. QR-Anzeige für BLE-Token/Pairing-Links).
+- ⬜ **P3** Audit-2026-08-26: `capacitor.config.json` referenziert die Plugins `SplashScreen` + `StatusBar`, aber `@capacitor/splash-screen`/`@capacitor/status-bar` sind **nicht installiert** → Config ist Waisen (Plugins installieren oder Config-Blöcke entfernen).
 - ⬜ **P2** AAB bauen (`assembleBundle`) für den Play Store — Workflow-Step ergänzen + optional hochladen (Play-SDK) bzw. als Artifact.
 - ⬜ **P2** Play-Store-Release: Developer-Account, Datenschutzerklärung, Data-Safety-Formular, Staged Rollout.
 - ⬜ **P2** Branding prüfen: Launcher-Icons (`mipmap-*/ic_launcher*.png`) sind Capacitor-Standard-Assets — eigenes Logo in allen Dichten + Splash (`ic_splash`) setzen.
@@ -76,6 +93,8 @@ Der README-Dokumentationsstand (Auth :5000, PTY-Bridge :8765, Discovery :8766, S
 
 - ✅ Code, MQTT (Mosquitto-Compose), ESP32-Firmware, REST/WS-Endpunkte vorhanden
 - ⬜ **P1** `requirements.txt` pinnen (aktuell unpinned: `fastapi`, `uvicorn`, `paho-mqtt`, …) + `requirements.lock`/`uv.lock`.
+- ⬜ **P1** Audit-2026-08-26: `httpx` wird in `services/endpoints.py` genutzt (key-lose Endpunkte echt abfragen) und `pydantic` in `models.py` — beide sind **nicht** in `requirements.txt` (httpx ist zwar via try/except abgefangen, bricht aber die Funktion). → Ergänzen (wurde in diesem Lauf bereits nachgereicht).
+- ⬜ **P1** Audit-2026-08-26: **App→Backend-Anbindung fehlt.** Die APK (`src/lib/rollerguard/endpoints.ts`) fragt nur key-lose Public-Endpunkte (ip-api, maclookup) — die lokalen Backend-Endpunkte `/api/search`, `/api/action`, `/api/hardware`, `/api/logs`, `/api/whitelist`, `/ws/agent` werden **nirgends** angesprochen und es gibt **keine** Base-URL-Config in `src`. → `VITE_ROLLERGUARD_API_BASE`/`WS_BASE`-Config + Adapter, der die lokalen Endpunkte nutzt, wenn ein Backend erreichbar ist (sonst Offline-Modus).
 - ⬜ **P2** `Dockerfile` + vollständiges Compose (FastAPI + Mosquitto) → „ein Befehl = startbar“; Health-Endpoint + `/metrics`.
 - ⬜ **P2** **Anbindung an die App:** API-Basiss-URL konfigurierbar machen (App-Settings/RollerGuard-Panel), TLS + Auth-Header; Push-Zustellung über Backend prüfen.
 - ⬜ **P2** Pytest-Suite: `source_manager` (ehrliche Verfügbarkeit), `learning_engine` (Gewichts-Adaption), `whitelist`-CRUD, `universal_agent`-Loop (mit Fake-MQTT).

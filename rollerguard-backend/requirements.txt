@@ -4,3 +4,7 @@ paho-mqtt
 sqlalchemy
 aiohttp
 websockets
+
+# Audit 2026-08-26: nachgereichte Laufzeit-Abhängigkeiten
+httpx
+pydantic
