@@ -461,6 +461,13 @@ server {
 
 ## 9️⃣ Verbindungsmatrix (vollständig)
 
+**Automatische Diensterkennung in der App:** Button **„🔌 Dienste“** prüft alle
+nötigen Endpunkte automatisch (gleicher Ursprung/Gateway oder Standard-Ports
+5000/8765/8766/8767/8000) — keine manuelle Port-Konfiguration. Ehrliche
+Status je Dienst (online/offline/Latenz), Auto-Refresh alle 30 s.
+Zugriff über eine Gateway-URL (Vite-Proxy in Dev, NGINX in Produktion,
+inkl. `/rg/` → RollerGuard-Backend :8000).
+
 | Von (Client) | Zu (Service) | Pfad/Port | Protokoll | Zweck |
 |--------------|--------------|-----------|-----------|-------|
 | Browser/Frontend | Auth | :5173→/api→:5000 | HTTPS REST | Login, JWT, CRUD, Pairing, Audit |

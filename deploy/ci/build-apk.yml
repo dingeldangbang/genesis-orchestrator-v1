@@ -1,0 +1,209 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  # Bei JEDEM neuen Release (GitHub-UI, `gh release create`, Draft-Publish):
+  # APK aus dem Release-Tag/Ref bauen und an das Release anhängen.
+  release:
+    types: [created, published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Verhindert parallele Doppelläufe (z. B. Tag-Push + Release-Event am selben
+# Ref): der zweite Lauf wartet, sieht die fertigen Assets und bricht früh ab.
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    name: Build & Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Early Exit – Release enthält bereits beide APKs
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          EXISTING="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name')"
+          echo "Bestehende Release-Assets:"
+          printf '%s\n' "$EXISTING"
+          if printf '%s\n' "$EXISTING" | grep -q -- '-debug.apk' \
+             && printf '%s\n' "$EXISTING" | grep -q -- '-release.apk'; then
+            echo "SKIP=true" >> "$GITHUB_ENV"
+            echo "✅ Release hat bereits Debug- und Release-APK – Build wird übersprungen."
+          fi
+
+      - name: Set up Node.js
+        if: env.SKIP != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up JDK 17
+        if: env.SKIP != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        if: env.SKIP != 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        if: env.SKIP != 'true'
+        run: npm ci
+
+      - name: Lint
+        if: env.SKIP != 'true'
+        run: npm run lint
+
+      - name: Type check
+        if: env.SKIP != 'true'
+        run: npm run type-check
+
+      - name: Build web assets
+        if: env.SKIP != 'true'
+        run: npm run build
+
+      - name: Sync Capacitor
+        if: env.SKIP != 'true'
+        run: npx cap sync android
+
+      - name: Prepare release keystore (if secrets provided)
+        if: env.SKIP != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+            echo "KEYSTORE_PATH=release.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "-> Keystore konfiguriert (Release wird signiert)"
+          else
+            echo "-> Kein Keystore-Secret gesetzt – Release-APK wird mit Debug-Schlüssel signiert."
+          fi
+
+      - name: Determine app version
+        if: env.SKIP != 'true'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          TAG=""
+          case "$GITHUB_REF" in refs/tags/*) TAG="${GITHUB_REF#refs/tags/}" ;; esac
+          if [ -n "$RELEASE_TAG" ]; then
+            VERSION="$RELEASE_TAG"
+            echo "-> Version aus Release-Tag: $VERSION"
+          elif [ -n "$TAG" ]; then
+            VERSION="$TAG"
+            echo "-> Version aus Tag: $VERSION"
+          else
+            VERSION="$(node -p "require('./package.json').version")"
+            echo "-> Kein Tag – Version aus package.json: $VERSION"
+          fi
+          APP_VERSION="${VERSION#v}"
+          if echo "$APP_VERSION" | grep -Eq '^[0-9]+(\.[0-9]+){2}$'; then
+            MAJOR="$(cut -d. -f1 <<< "$APP_VERSION")"
+            MINOR="$(cut -d. -f2 <<< "$APP_VERSION")"
+            PATCH="$(cut -d. -f3 <<< "$APP_VERSION")"
+            APP_VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          else
+            APP_VERSION_CODE=1
+          fi
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$APP_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "→ Baue Version $APP_VERSION (versionCode $APP_VERSION_CODE)"
+
+      - name: Build Debug APK
+        if: env.SKIP != 'true'
+        run: cd android && ./gradlew assembleDebug --no-daemon
+
+      - name: Build Release APK
+        if: env.SKIP != 'true'
+        run: cd android && ./gradlew assembleRelease --no-daemon
+
+      - name: Collect APKs
+        if: env.SKIP != 'true'
+        run: |
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "apk/DinGelSchwinG-v${APP_VERSION}-debug.apk"
+          rm -f android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "apk/DinGelSchwinG-v${APP_VERSION}-release.apk"
+          fi
+          ls -lh apk/
+
+      - name: Upload APK artifacts
+        if: env.SKIP != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DinGelSchwinG-APK
+          path: apk/*.apk
+          if-no-files-found: error
+
+      # ── Pfade ins Release ────────────────────────────────────────────────
+
+      # 1) Neues Release (created/published): APKs an DAS BESTEHENDE Release
+      #    anhängen – ohne Duplikate. Funktioniert auch für Releases ohne Tag
+      #    (Branch/Commit-Ziel), da über die Release-ID hochgeladen wird.
+      - name: Attach APKs to the new release
+        if: env.SKIP != 'true' && github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          echo "Hänge APKs an Release (ID $RELEASE_ID) …"
+          EXISTING="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name')"
+          for apk in apk/*.apk; do
+            NAME="${apk##*/}"
+            if printf '%s\n' "$EXISTING" | grep -qx "$NAME"; then
+              echo "✓ $NAME ist bereits im Release – übersprungen"
+              continue
+            fi
+            echo "→ Lade $NAME hoch …"
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets" \
+              -F "name=${NAME}" \
+              -F "data=@${apk}"
+          done
+          echo "Release enthält jetzt:"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name'
+
+      # 2) Tag-Push (klassischer Flow `git tag vX.Y.Z && git push --tags`):
+      #    Release automatisch erstellen – außer es existiert bereits
+      #    (dann übernimmt der Release-Event-Lauf das Anhängen).
+      - name: Check existing release (tag)
+        if: env.SKIP != 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        id: rel-exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+            echo "Release für Tag ${GITHUB_REF_NAME} existiert bereits – APKs hängen den Release-Event-Lauf."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release (on tag)
+        if: env.SKIP != 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && steps.rel-exists.outputs.exists != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apk/*.apk
+          generate_release_notes: true

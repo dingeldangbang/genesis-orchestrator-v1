@@ -1,0 +1,8 @@
+# DinGelSchwinG NEXUS-BUILDER – Plattform-Dienste (Auth/PTY/Discovery/Status)
+# Versionen gemäß README "Abhängigkeiten" (geprüft & konsistent).
+flask==3.0.3
+pyjwt==2.9.0
+websockets>=13.0   # getestet mit 13 (legacy API) und 17.1
+pyserial==3.5
+paramiko==3.5.0
+flask-cors==4.0.1

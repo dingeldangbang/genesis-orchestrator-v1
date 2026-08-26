@@ -1,11 +1,17 @@
-# UHAL Automotive OS – Flutter-Integration (Referenz)
+# UHAL Automotive OS – Flutter-Integration (Referenz + buildbares Skelett)
 
 Diese Dateien sind die **Flutter-Seite** der Integration
 „UHAL Automotive OS × AgentDock“ (E-Mobility Service Werkstatt,
 Honeywell CT45P-X0N, Android 11). Sie gehören in das separate
-UHAL-Flutter-Projekt und werden in diesem Repository nur als
+UHAL-Flutter-Projekt und werden in diesem Repository als
 Referenz/Vertrag mit versioniert — der Build dieses Repositories
 (React + Vite + Capacitor → APK) kompiliert sie nicht.
+
+**Stand 2026-08-26:** Das Projekt ist ein **buildbares Skelett**
+(`pubspec.yaml`, `lib/main.dart`, `test/`) — mit Flutter SDK:
+`flutter pub get && flutter test && flutter build apk`.
+Die MethodChannel-Implementierung (`android/UhalChannelRegistrar.kt`)
+muss im Zielprojekt registriert werden.
 
 ## Dateien
 

@@ -1,6 +1,11 @@
-fastapi
-uvicorn
-paho-mqtt
-sqlalchemy
-aiohttp
-websockets
+# RollerGuard Pro – Backend-Abhängigkeiten (pinned, Audit 2026-08-26)
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+paho-mqtt>=1.6.0,<2.0    # Code nutzt 1.x-API (Client(client_id=…))
+sqlalchemy>=2.0.0
+aiohttp>=3.9.0
+websockets>=12.0
+# Audit 2026-08-26: nachgereichte Laufzeit-Abhängigkeiten
+httpx>=0.27.0            # services/endpoints.py (echte Endpunkt-Prüfung)
+pydantic>=2.5.0          # models.py
+python-multipart>=0.0.9    # Form-Daten (POST /api/whitelist)
