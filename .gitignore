@@ -53,3 +53,4 @@ data.db-shm
 .logs/
 releases/
 rollerguard-backend/rollerguard.db
+rollerguard.db
