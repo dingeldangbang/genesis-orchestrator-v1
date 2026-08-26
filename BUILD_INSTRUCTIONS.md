@@ -18,23 +18,36 @@
 ## 🤖 GitHub Actions – automatischer APK-Build & Release
 
 Das Repository enthält einen CI-Workflow (`.github/workflows/build-apk.yml`),
-der bei jedem Push auf `main` (sowie manuell über *Actions → Build APK →
-Run workflow*) die APKs automatisch baut:
+der bei jedem Push auf `main`, bei Pull Requests, **bei jedem neuen Release**
+(sowie manuell über *Actions → Build APK → Run workflow*) die APKs
+automatisch baut:
 
 **Was der Workflow macht:**
 1. Installiert Node.js, JDK 17 und das Android SDK
 2. `npm ci` → `npm run lint` → `npm run type-check` → `npm run build`
 3. `npx cap sync android` (die Android-Plattform ist versioniert, `android/`)
-4. Baut **Debug-APK** und **Release-APK**
-5. Lädt beide APKs als **Artifact** hoch
+4. Bestimmt die App-Version (Release-Tag → Push-Tag → `package.json`) und
+   leitet `versionCode` aus `MAJOR.MINOR.PATCH` ab
+5. Baut **Debug-APK** und **Release-APK**
+6. Lädt beide APKs als **Artifact** hoch
 
-**GitHub Release mit APK (bei Tags):**
+**Neues Release → APK wird automatisch angehängt (empfohlener Flow):**
+Jedes neue Release – egal ob über die GitHub-UI (*Releases → Draft a new
+release*), `gh release create` oder per Tag-Push – löst einen Build aus, und
+beide APKs werden **automatisch an das Release angehängt** (ohne Duplikate,
+auch für Releases ohne Tag per Release-ID).
+
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+# Variante A: UI oder gh – Release erzeugen, APKs folgen automatisch
+gh release create v1.13.0 --title "v1.13.0" --notes "…"
+
+# Variante B: nur Tag pushen – Workflow erstellt das Release selbst
+git tag v1.13.0
+git push origin v1.13.0
 ```
-Sobald ein Tag mit `v*` gepusht wird, erstellt der Workflow automatisch ein
-**GitHub Release** mit beiden APKs als Download-Anhang.
+Hinweis: Bei Variante A + bestehendem Tag kann kurzzeitig ein zweiter
+Workflow-Lauf anstoßen (Release-Event auf denselben Ref). Er erkennt die
+bereits angehängten APKs und bricht früh ab – es entstehen keine Duplikate.
 
 **Signiertes Release-APK (optional):**
 Ohne Keystore wird das Release-APK mit dem Debug-Schlüssel signiert
