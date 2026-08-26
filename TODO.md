@@ -87,7 +87,7 @@
 - ✅ **P1** `docker-compose.yml` + `start.sh` + `Makefile` + `server/Dockerfile` + `deploy/nginx.conf` vorhanden (make install/build/up/down/logs/reset/test).
 - ⬜ **P2** NGINX-Reverse-Proxy-Konfig (HSTS, WS-Upgrade) als versionierte Datei mitliefern.
 - ⬜ **P2** Produktionshärtung laut `docs/production-backend.md`: PostgreSQL (SQLAlchemy), argon2-Passwort-Hashes, WebAuthn-Credential-DB, LDAP & OAuth2/OIDC.
-- ⬜ **P2** **Anbindung an die APK:** `VITE_API_BASE`/`WS_BASE` als Build-Arg/Config (`src/config`) — APK zeigt ehrlichen Offline-Zustand ohne Backend; mit Backend: Login/Status/Terminal/Discovery wie in der Verbindungsmatrix (README Abschnitt 9).
+- 🔶 **P2** **Anbindung an die APK:** automatische Diensterkennung ist da (Button „🔌 Dienste“, ein Gateway-Setting statt Port-Konfiguration) — **noch offen:** Gateway-Basis als Build-Arg für die APK (`VITE_API_BASE`) + HTTPS-Betrieb (Mixed-Content-Blockade) bzw. Native-Bridge für Direkt-Ports.
 
 ## 5️⃣ RollerGuard-Backend (FastAPI, `rollerguard-backend/`)
 
@@ -96,7 +96,7 @@
 - ✅ Audit-2026-08-26: `httpx`, `pydantic` **und** `python-multipart` (Form-Daten `POST /api/whitelist`) nachgereicht — Import-Test der FastAPI-App mit allen 6 Routen grün.
 - ✅ Audit-2026-08-26: **App→Backend-Anbindung gebaut:** `src/config/rollerguardBackend.ts` (persistierte Basis-URL) + `src/lib/rollerguard/backendClient.ts` (ehrlicher Health-/Search-Client) + UI-Status in `RollerGuardPanel` (online/offline/unconfigured + Test-Button). APK bleibt offline-first; bei Backend: `/api/search`, `/api/hardware`, WS `/ws/agent` nutzbar.
 - ⬜ **P2** `Dockerfile` + vollständiges Compose (FastAPI + Mosquitto) → „ein Befehl = startbar“; Health-Endpoint + `/metrics`.
-- ⬜ **P2** **Anbindung an die App:** API-Basiss-URL konfigurierbar machen (App-Settings/RollerGuard-Panel), TLS + Auth-Header; Push-Zustellung über Backend prüfen.
+- ✅ 2026-08-26: **Automatische Diensterkennung in der App** — Button „🔌 Dienste“ (`PlatformPanel`) prüft alle 5 Dienste automatisch (eine Gateway-URL oder Standard-Ports, ehrlicher Status, Auto-Refresh 30 s); Gateway-Kette komplett inkl. `/rg/` → :8000 (Vite-Proxy + NGINX, live verifiziert). **Noch offen:** HTTPS-Gateway-Betrieb in der APK (Mixed-Content) bzw. Native-Bridge für Direkt-Ports; Push-Zustellung über Backend prüfen.
 - ⬜ **P2** Pytest-Suite: `source_manager` (ehrliche Verfügbarkeit), `learning_engine` (Gewichts-Adaption), `whitelist`-CRUD, `universal_agent`-Loop (mit Fake-MQTT).
 - ⬜ **P3** Deploy-Doku für Pi/VPS: systemd-Units, Log-Rotation, Backup der SQLAlchemy-DB.
 - ⬜ **P3** ESP32: Flash-Anleitung (Arduino CLI) + OTA-Pfad dokumentieren; `esp32_paxcounter_node.ino` gegen echte Firmware-Release versionieren.

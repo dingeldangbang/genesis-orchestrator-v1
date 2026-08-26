@@ -110,6 +110,7 @@ PROXY_MAP = {
     "/api/ws/terminal": "8765",
     "/api/ws/discovery": "8766",
     "/api/ws/status": "8767",
+    "/rg": "8000",
     "/api": "5000",
 }
 

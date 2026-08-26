@@ -24,6 +24,13 @@ export default defineConfig({
       '/api/ws/discovery': { target: 'ws://127.0.0.1:8766', ws: true, changeOrigin: true },
       '/api/ws/status': { target: 'ws://127.0.0.1:8767', ws: true, changeOrigin: true },
       '/api': { target: 'http://127.0.0.1:5000', changeOrigin: true },
+      // RollerGuard-Backend (FastAPI) unter /rg/ — Prefix wird abgenommen
+      '/rg': {
+        target: 'http://127.0.0.1:8000',
+        ws: true,
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/rg/, ''),
+      },
     },
   },
   build: {
