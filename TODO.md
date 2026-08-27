@@ -3,6 +3,10 @@
 **Stand:** 2026-08-26 · **Ziel:** „vollständig“ — alle Parts, Anbindungen und Abhängigkeiten
 **Legende:** ✅ erledigt · 🔶 teilweise · ⬜ offen · **P1** = blockiert Produktreife · **P2** = wichtig · **P3** = Polish
 
+> **Vertieftes Audit 2026-08-27** (fehlende Parts/Komponenten, fehlende Attribute in Funktionen & Aktionen,
+> Vollprüfung aller Berechtigungen und Anbindungen): [`docs/audit-2026-08-27-fehlende-teile.md`](docs/audit-2026-08-27-fehlende-teile.md)
+> — 67 Befunde (23 × P1), inkl. Behebungsliste in 25 Schritten.
+
 > **Definition of „100 % fertig“:**
 > 1. Release-APK wird per GitHub-Release automatisch gebaut, **echt signiert** und angehängt (✅ Workflow steht, ⬜ Keystore-Secrets).
 > 2. Alle Panels der Web-App laufen im Android-WebView **und** auf echtem Gerät (CT45P) — inkl. BLE/USB, die im WebView native Anbindung brauchen.
