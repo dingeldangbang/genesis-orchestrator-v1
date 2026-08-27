@@ -1,3 +1,5 @@
+import { activeBleBackend } from './ble';
+
 /**
  * AgentDock Plattform-Fähigkeiten (Capabilities).
  *
@@ -9,6 +11,12 @@
 export interface PlatformCapabilities {
   runtime: 'capacitor-native' | 'browser' | 'unbekannt';
   webBluetooth: boolean;
+  /**
+   * Aktives BLE-Backend: 'web-bluetooth' (Browser) oder
+   * 'capacitor-native' (APK — Web Bluetooth fehlt im WebView, die
+   * native Bridge übernimmt). 'none' = wirklich kein BLE.
+   */
+  bleBackend: 'web-bluetooth' | 'capacitor-native' | 'none';
   webUsb: boolean;
   webNfc: boolean;
   networkInformation: boolean;
@@ -51,6 +59,7 @@ export function detectCapabilities(): PlatformCapabilities {
   return {
     runtime,
     webBluetooth: Boolean(n?.bluetooth),
+    bleBackend: activeBleBackend(),
     webUsb: Boolean(n?.usb),
     webNfc: Boolean(w?.NDEFReader),
     networkInformation: Boolean(n?.connection),

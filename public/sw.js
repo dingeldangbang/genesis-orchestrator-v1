@@ -10,7 +10,7 @@
  *
  * WICHTIG: CACHE_VERSION erhöhen, wenn sich das precache-Verhalten ändert.
  */
-const CACHE_VERSION = 'dingelschwing-v3';
+const CACHE_VERSION = 'dingelschwing-v4';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 
@@ -18,7 +18,17 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(['./', 'index.html', 'manifest.webmanifest']))
+      .then((cache) =>
+        cache.addAll([
+          './',
+          'index.html',
+          'manifest.webmanifest',
+          'icons/icon-192.png',
+          'icons/icon-512.png',
+          'icons/icon-maskable-512.png',
+          'icons/apple-touch-icon.png',
+        ]),
+      )
       .then(() => self.skipWaiting()),
   );
 });
@@ -123,8 +133,8 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'RollerGuard Pro';
   const options = {
     body: payload.body || '',
-    icon: 'vite.svg',
-    badge: 'vite.svg',
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
     vibrate: [200, 100, 200],
     data: payload.data || {},
     tag: payload.tag || `rollerguard-${Date.now()}`,

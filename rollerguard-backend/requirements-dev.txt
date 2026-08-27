@@ -1,0 +1,6 @@
+# RollerGuard Pro – Test-Abhängigkeiten (CI & lokale Entwicklung)
+# Installation:  pip install -r requirements-dev.txt
+# Aufruf:        pytest  (im Verzeichnis rollerguard-backend/)
+-r requirements.txt
+pytest>=8.0.0
+pytest-asyncio>=0.23.0

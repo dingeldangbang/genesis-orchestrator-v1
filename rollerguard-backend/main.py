@@ -6,9 +6,11 @@ verfügbaren Quellen für die aktiven Whitelist-Geräte.
 """
 import asyncio
 import logging
+import time
 
-from fastapi import FastAPI, WebSocket
+from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 
 from agents.universal_agent import UniversalAgent
 from models import DeviceAction, DeviceSearch
@@ -18,6 +20,17 @@ logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="RollerGuard Pro API", version="1.0.0")
 agent = UniversalAgent()
+
+# Echte Basis-Kennzahlen für /health und /metrics (Prometheus-Textformat).
+_START_TIME = time.time()
+_REQUESTS_TOTAL = {"count": 0}
+
+
+@app.middleware("http")
+async def _count_requests(request, call_next):  # noqa: ANN001, ANN202
+    _REQUESTS_TOTAL["count"] += 1
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -32,6 +45,35 @@ async def startup_event() -> None:
     """Agent startet beim Server-Start (echter Hintergrund-Loop)."""
     asyncio.create_task(agent.run_background_loop())
     logging.info("RollerGuard Agent started")
+
+
+@app.get("/health")
+async def health() -> dict:
+    """Lebendigkeit + Laufzeit des Backends (echte Werte)."""
+    return {
+        "status": "ok",
+        "service": "rollerguard-backend",
+        "version": app.version,
+        "uptime_s": round(time.time() - _START_TIME, 2),
+    }
+
+
+@app.get("/metrics")
+async def metrics() -> PlainTextResponse:
+    """Prometheus-Textformat mit echten Laufzeit-Kennzahlen."""
+    uptime_s = time.time() - _START_TIME
+    lines = [
+        "# HELP rollerguard_uptime_seconds Laufzeit des Backends in Sekunden.",
+        "# TYPE rollerguard_uptime_seconds counter",
+        f"rollerguard_uptime_seconds {uptime_s:.2f}",
+        "# HELP rollerguard_requests_total Verarbeitete HTTP-Anfragen.",
+        "# TYPE rollerguard_requests_total counter",
+        f"rollerguard_requests_total {_REQUESTS_TOTAL['count']}",
+        "# HELP rollerguard_whitelist_devices Geräte in der Whitelist.",
+        "# TYPE rollerguard_whitelist_devices gauge",
+        f"rollerguard_whitelist_devices {len(agent.get_whitelist())}",
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
 
 @app.post("/api/search")
@@ -52,10 +94,13 @@ async def execute_action(action: DeviceAction) -> dict:
 async def agent_websocket(websocket: WebSocket) -> None:
     """Echtzeit-Kommunikation mit dem Agenten."""
     await websocket.accept()
-    while True:
-        data = await websocket.receive_text()
-        response = await agent.process_command(data)
-        await websocket.send_json(response)
+    try:
+        while True:
+            data = await websocket.receive_text()
+            response = await agent.process_command(data)
+            await websocket.send_json(response)
+    except WebSocketDisconnect:
+        logging.info("Agent-WebSocket getrennt (Client)")
 
 
 @app.get("/api/hardware")
@@ -75,5 +120,6 @@ async def get_whitelist() -> list:
 
 
 @app.post("/api/whitelist")
-async def update_whitelist(devices: list) -> dict:
+async def update_whitelist(devices: list = Body(..., embed=False)) -> dict:
+    """Überschreibt/erweitert die Whitelist (Body: nackte Geräteliste)."""
     return agent.update_whitelist(devices)
