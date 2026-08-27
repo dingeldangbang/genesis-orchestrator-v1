@@ -62,24 +62,6 @@ Neu: Button **„🗺️ 3D-Raum“** im Header. Vollständige, reale Umsetzung 
 
 ---
 
-## 🔐 Regelwerk & Zugangskontrolle (reglementiertes EDM-Gerät)
-
-Die Benutzung des Honeywell CT45P-X0N ist **stark reglementiert**: nur auf
-dem Betriebsgelände, keine einfache Nutzung durch Dritte. Die App startet
-daher hinter einem Zugangs-Gate mit drei zwingenden, realen Nachweisen:
-
-1. **Betriebsgelände (Geofence)** – echte Standortprüfung, fail-closed
-2. **EDM-Gerätebindung** – BLE-Pairing oder Werks-Gerätecode + Laufzeit-Kennung (SHA-256)
-3. **Kenntnisnachweis** – Einweisungs-Test (≥ 80 %), Zertifikat 12 Monate gültig
-
-Dazu: Lockout nach 5 Fehlversuchen (15 Minuten), persistiertes Zugangs-Audit,
-RBAC-Rollen (L0–L5) mit Action-Matrix und Fehler-Hierarchie
-(`src/lib/regulation/`, zuvor nur dokumentiert, jetzt real umgesetzt).
-
-- Details: [`docs/regulation-access.md`](docs/regulation-access.md)
-
----
-
 ## 🛰️ Flotte, Mesh & Sicherheit (honeyKart)
 
 Neu: Button **„🛰️ Flotte"** — BLE-Token-Anbindung (QR mit TTL, Bulk-CSV,
