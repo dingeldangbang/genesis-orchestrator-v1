@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  USB-Dongle-Gerätefilter (host-side, VID-Whitelist wie server/common.py:
+  0x2341 = Arduino/Adafruit, 0x16C0 = Teensy/V-USB). Wird vom
+  USB_DEVICE_ATTACHED-Intent-Filter der MainActivity genutzt — Android
+  bietet der App beim Anstecken eines Dongles die Öffnung an.
+-->
+<resources>
+    <!-- 0x2341 Arduino / Adafruit (u. a. Uno, Mega, FT232-Adapter) -->
+    <usb-device vendor-id="9025" />
+    <!-- 0x16C0 Teensy / V-USB (van Ooijen Technische Informatica) -->
+    <usb-device vendor-id="5824" />
+</resources>

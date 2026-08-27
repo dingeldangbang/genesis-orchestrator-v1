@@ -29,12 +29,25 @@ export interface ServiceStatus {
 
 // ────────────────────────── Gateway-Basis ──────────────────────────
 
+/**
+ * Build-Zeit-Default (VITE_API_BASE): wird beim Bauen der APK/des
+ * Produktions-Bundles festgelegt (z. B. `VITE_API_BASE=https://pi.example`
+ * oder docker build --build-arg). Zur Laufzeit setzt der Nutzer die Basis
+ * über die Einstellungen (localStorage) — die überschreibt den Build-Wert.
+ */
+function buildTimeGatewayBase(): string {
+  const raw = import.meta.env.VITE_API_BASE ?? '';
+  return raw.toString().trim().replace(/\/+$/, '');
+}
+
 export function getGatewayBase(): string {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return '';
-    return (window.localStorage.getItem(STORAGE_KEY) || '').trim().replace(/\/+$/, '');
+    if (typeof window === 'undefined' || !window.localStorage) return buildTimeGatewayBase();
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === null) return buildTimeGatewayBase(); // kein Nutzer-Wert → Build-Default
+    return raw.trim().replace(/\/+$/, '');
   } catch {
-    return '';
+    return buildTimeGatewayBase();
   }
 }
 

@@ -22,6 +22,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- USB-Dongles (VID/PID-Whitelist 0x2341/0x16C0): Beim Anstecken
+                 bietet Android die App an (USB-Host-Prompt). Der eigentliche
+                 serielle Dongle-Zugriff läuft host-seitig über die
+                 PTY-Bridge (docs/hardware-setup.md). -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_device_filter" />
+
         </activity>
 
         <provider
@@ -58,4 +69,6 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- USB-Host für Dongles (0x2341/0x16C0): optional, App bleibt nutzbar -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 </manifest>

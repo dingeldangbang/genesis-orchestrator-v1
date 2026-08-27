@@ -141,6 +141,9 @@ Notification-API + Service-Worker. FastAPI-Backend-Referenz in
 | [`docs/rollerguard-endpoints.md`](docs/rollerguard-endpoints.md) | RollerGuard: öffentliche Abfrageknoten (ip-api/maclookup), Zeitmuster-Lernen, Akustik-Ortung, NTAG-Logistik, Offline-Methoden |
 | [`docs/fleet-mesh-security.md`](docs/fleet-mesh-security.md) | Flotte/Mesh/Sicherheit: Token-Anbindung, Plug-and-Play-Mesh, „Mach kein Auge", Provisionierung |
 | [`BUILD_INSTRUCTIONS.md`](BUILD_INSTRUCTIONS.md) | APK-Build lokal & via GitHub Actions (Tag → Release, Signing-Secrets) |
+| [`CHANGELOG.md`](CHANGELOG.md) | Versionshistorie (Keep-a-Changelog-Format) |
+| [`SECURITY.md`](SECURITY.md) | Sicherheitsrichtlinie & privater Schwachstellen-Meldeweg |
+| [`TODO.md`](TODO.md) | Fortschritts-Checkliste „100 % fertig“ (P1/P2/P3, kritischer Pfad) |
 
 Die Web-App ist außerdem **offline-fähig** (Service Worker, App-Shell-Caching,
 Offline-Anzeige) — Details in [`public/sw.js`](public/sw.js).
@@ -401,22 +404,38 @@ Beispiel-Rechte: service kann Pairing aus hardware/dongle erstellen (write), abe
 
 ```bash
 # 1. Frontend
-cd hackgpt-extended
 npm install
 npm run dev            # http://localhost:5173 (proxied /api -> Flask)
 
 # 2. Backend
-cd server
-pip install -r requirements.txt
-python app.py          # Auth auf :5000
-python pty_bridge.py   # Terminal-Bridge auf :8765
+pip install -r server/requirements.txt
+python server/app.py          # Auth auf :5000
+python server/pty_bridge.py   # Terminal-Bridge auf :8765
 
 # 3. Produktion (docker-compose)
-cd ..
 export SECRET_KEY=$(openssl rand -hex 32)
-export VITE_API_BASE=https://yourdomain.com
 docker compose up --build
+
+# 4. RollerGuard-Backend (optional, ein Befehl)
+cd rollerguard-backend && docker compose up -d   # FastAPI :8000 + Mosquitto :1883
 ```
+
+### Tests (alle grün, in CI angebunden)
+
+```bash
+npm test                                       # Frontend: Vitest (98 Tests)
+python tests/suite.py                          # Plattform: 17 Checks
+python tests/stress.py                         # Plattform: Stresstest (0 Fehler)
+python tests/chain.py                          # Plattform: 50 Aktionsketten-Checks
+python -m unittest discover -s desktop/tests   # Desktop-Konsole: 30 Tests
+cd rollerguard-backend && pip install -r requirements-dev.txt && pytest  # 30 Tests
+```
+
+CI (`deploy/ci/ci.yml`) führt alle sechs Suiten bei jedem PR aus;
+`deploy/ci/build-apk.yml` baut zusätzlich APK + AAB mit Smoke-Test (`apksigner`/`aapt`)
+und Release-Anhang. Beide Workflows liegen einsatzbereit in `deploy/ci/` —
+Einmalige Einpflege nach `.github/workflows/` siehe [`deploy/ci/README.md`](deploy/ci/README.md)
+(aktuelle GitHub-Verbindung ohne `workflows`-Scope).
 
 ### NGINX (Reverse-Proxy, HSTS)
 
@@ -591,25 +610,35 @@ Der Scanner (WS `/api/ws/discovery`, Port 8766) wurde geprüft und gehärtet:
 
 ## 📦 Abhängigkeiten
 
-### JavaScript / Node.js
-- `react` — UI Framework
-- `react-dom` — DOM Rendering
-- `xterm` — Terminal UI
-- `xterm-addon-fit` — Terminal Auto-Fit
-- `xterm-addon-web-links` — Link Support
+### JavaScript / Node.js (Frontend & APK)
+- `react` / `react-dom` — UI Framework
+- `three` + `@react-three/fiber` + `@react-three/drei` — 3D-Raum (88P3dKart)
+- `@huggingface/transformers` — lokales MoE-Modell (ONNX/WASM)
+- `i18next` / `react-i18next` — i18n (de/en)
+- `html5-qrcode` — QR-Kopplung (Kamera)
+- `lucide-react` — Icons
+- Capacitor 5 (`app`, `device`, `network`, `splash-screen`, `status-bar`) — Android-APK
+- `@capacitor-community/bluetooth-le` — native BLE-Brücke im APK (Web-Bluetooth-Fallback im Browser)
+- **Dev:** `vite`, `typescript`, `eslint`, `vitest` + `jsdom` (Unit-Tests: `npm test`)
 
-### Python
-- `flask` 3.0.3 — Web Framework
-- `pyjwt` 2.9.0 — JWT Token Handling
-- `websockets` 13.0 — WebSocket Server
-- `pyserial` 3.5 — Serial Port Access
-- `paramiko` 3.5.0 — SSH Client
+### Python (Plattform-Backend `server/`)
+- `flask` 3.0.3 — Web Framework · `pyjwt` 2.9.0 — JWT · `websockets` 13.0 — WS-Server
+- `pyserial` 3.5 — serielle Dongles (PTY-Bridge) · `paramiko` 3.5.0 — SSH
+
+### Python (RollerGuard-Backend `rollerguard-backend/`)
+- `fastapi` + `uvicorn` — REST/WS · `paho-mqtt` 1.x — MQTT · `sqlalchemy` — Persistenz
+- **Dev:** `pytest` + `pytest-asyncio` (`requirements-dev.txt`)
+
+### Python (Desktop-Konsole `desktop/`)
+- `customtkinter` — GUI · `websocket-client` — Live-Status (beides optional/headless testbar)
 
 ---
 
 ## 📄 Lizenz
 
-[Lizenzangabe hier einfügen]
+Dieses Projekt steht unter der **MIT-Lizenz** — vollständiger Text in
+[`LICENSE`](LICENSE). Sub-Projekte kennzeichnen ihre Lizenz selbst
+(wasm-ble: MIT, siehe `wasm-ble/Cargo.toml`).
 
 ---
 

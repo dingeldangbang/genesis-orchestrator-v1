@@ -11,15 +11,25 @@ const STORAGE_KEY = 'rollerguard.backend.base';
 /** Default: lokales Backend (Pi/VPS) — leere String = "nicht konfiguriert". */
 export const DEFAULT_BACKEND_BASE = 'http://127.0.0.1:8000';
 
+/**
+ * Build-Zeit-Default: ist VITE_API_BASE gesetzt (APK/Produktion hinter dem
+ * Gateway), läuft das RollerGuard-Backend unter `${VITE_API_BASE}/rg`
+ * (gleiche Zuordnung wie deploy/nginx.conf und der Vite-Dev-Proxy).
+ */
+function buildTimeBackendBase(): string {
+  const gateway = (import.meta.env.VITE_API_BASE ?? '').toString().trim().replace(/\/+$/, '');
+  return gateway ? `${gateway}/rg` : DEFAULT_BACKEND_BASE;
+}
+
 export function getBackendBase(): string {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_BACKEND_BASE;
+    if (typeof window === 'undefined' || !window.localStorage) return buildTimeBackendBase();
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return DEFAULT_BACKEND_BASE;
+    if (raw === null) return buildTimeBackendBase(); // kein Nutzer-Wert → Build-Default
     const trimmed = raw.trim();
     return trimmed === '' ? '' : trimmed;
   } catch {
-    return DEFAULT_BACKEND_BASE;
+    return buildTimeBackendBase();
   }
 }
 

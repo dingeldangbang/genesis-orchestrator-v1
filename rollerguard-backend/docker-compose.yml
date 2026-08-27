@@ -1,0 +1,31 @@
+# RollerGuard Pro – kompletter Stack (ein Befehl: docker compose up -d)
+#
+#   backend : FastAPI (main.py) auf :8000 — /health, /metrics, /api/*, /ws/agent
+#   mqtt    : Mosquitto-Broker auf :1883 (lokal, anonym — für SSL siehe mqtt/)
+#
+# Persistenz: Docker-Volume rg-data (rollerguard.db, learning.json).
+# Hinweis: Die ESP32-Firmware (firmware/) flasht man separat (Arduino CLI).
+services:
+  backend:
+    build: .
+    image: rollerguard-backend:latest
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - rg-data:/data
+    depends_on:
+      - mqtt
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mqtt/mosquitto-local.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+
+volumes:
+  rg-data:
+  mqtt-data:

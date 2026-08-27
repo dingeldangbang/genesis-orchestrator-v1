@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [main]
   # Bei JEDEM neuen Release (GitHub-UI, `gh release create`, Draft-Publish):
-  # APK aus dem Release-Tag/Ref bauen und an das Release anhängen.
+  # APK/AAB aus dem Release-Tag/Ref bauen und an das Release anhängen.
   release:
     types: [created, published]
   workflow_dispatch:
@@ -74,6 +74,10 @@ jobs:
         if: env.SKIP != 'true'
         run: npm run type-check
 
+      - name: Unit tests (Vitest)
+        if: env.SKIP != 'true'
+        run: npm test
+
       - name: Build web assets
         if: env.SKIP != 'true'
         run: npm run build
@@ -139,6 +143,28 @@ jobs:
         if: env.SKIP != 'true'
         run: cd android && ./gradlew assembleRelease --no-daemon
 
+      - name: Build Android App Bundle (AAB, Play Store)
+        if: env.SKIP != 'true'
+        run: cd android && ./gradlew bundleRelease --no-daemon
+
+      - name: Smoke-Test (apksigner verify + aapt badging)
+        if: env.SKIP != 'true'
+        run: |
+          set -e
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort | tail -1)"
+          echo "Build-Tools: $BT"
+          EXPECTED_PKG="$(node -p "require('./capacitor.config.json').appId")"
+          for apk in android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/release/app-release.apk; do
+            [ -f "$apk" ] || { echo "❌ FEHLT: $apk"; exit 1; }
+            "$BT/apksigner" verify "$apk"
+            echo "✅ Signatur OK: $apk"
+            "$BT/aapt" dump badging "$apk" | head -2
+          done
+          BADGED="$("$BT/aapt" dump badging android/app/build/outputs/apk/release/app-release.apk | head -1)"
+          echo "$BADGED" | grep -q "package: name='$EXPECTED_PKG'" \
+            || { echo "❌ Paketname falsch (erwartet $EXPECTED_PKG): $BADGED"; exit 1; }
+          echo "✅ Paketname OK: $EXPECTED_PKG (Version ${APP_VERSION})"
+
       - name: Collect APKs
         if: env.SKIP != 'true'
         run: |
@@ -148,6 +174,9 @@ jobs:
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk "apk/DinGelSchwinG-v${APP_VERSION}-release.apk"
           fi
+          if [ -f android/app/build/outputs/bundle/release/app-release.aab ]; then
+            cp android/app/build/outputs/bundle/release/app-release.aab "apk/DinGelSchwinG-v${APP_VERSION}-release.aab"
+          fi
           ls -lh apk/
 
       - name: Upload APK artifacts
@@ -155,12 +184,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DinGelSchwinG-APK
-          path: apk/*.apk
+          path: |
+            apk/*.apk
+            apk/*.aab
           if-no-files-found: error
 
       # ── Pfade ins Release ────────────────────────────────────────────────
 
-      # 1) Neues Release (created/published): APKs an DAS BESTEHENDE Release
+      # 1) Neues Release (created/published): APKs/AAB an DAS BESTEHENDE Release
       #    anhängen – ohne Duplikate. Funktioniert auch für Releases ohne Tag
       #    (Branch/Commit-Ziel), da über die Release-ID hochgeladen wird.
       - name: Attach APKs to the new release
@@ -169,10 +200,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ github.event.release.id }}
         run: |
-          echo "Hänge APKs an Release (ID $RELEASE_ID) …"
+          echo "Hänge APKs/AAB an Release (ID $RELEASE_ID) …"
           EXISTING="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name')"
-          for apk in apk/*.apk; do
-            NAME="${apk##*/}"
+          for f in apk/*.apk apk/*.aab; do
+            [ -f "$f" ] || continue
+            NAME="${f##*/}"
             if printf '%s\n' "$EXISTING" | grep -qx "$NAME"; then
               echo "✓ $NAME ist bereits im Release – übersprungen"
               continue
@@ -180,7 +212,7 @@ jobs:
             echo "→ Lade $NAME hoch …"
             gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets" \
               -F "name=${NAME}" \
-              -F "data=@${apk}"
+              -F "data=@${f}"
           done
           echo "Release enthält jetzt:"
           gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name'
@@ -205,5 +237,7 @@ jobs:
         if: env.SKIP != 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && steps.rel-exists.outputs.exists != 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: apk/*.apk
+          files: |
+            apk/*.apk
+            apk/*.aab
           generate_release_notes: true
