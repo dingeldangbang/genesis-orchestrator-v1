@@ -8,7 +8,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/datasources/agentdock_bridge.dart';
+import '../../data/datasources/agentdock_bridge.dart';
 
 // ============================================================
 // PROVIDERS
