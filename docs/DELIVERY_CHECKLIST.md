@@ -1,6 +1,6 @@
 # Repository delivery checklist (current working tree)
 
-This is a verification aid for the current checkout, not a claim that every item is production-ready. Check actual diffs and runtime configuration before deploying. Existing earlier-session changes are also present and uncommitted.
+This is a verification aid for the current checkout, not a claim that every item is production-ready. Check actual diffs and runtime configuration before deploying. Some environment validation is unavailable in this workspace.
 
 ## Server and security
 - [x] `server/token_revocation.py`; wired from `server/app.py` (JWT `jti` checked on authenticated requests; `/api/logout` revokes it).
@@ -30,6 +30,8 @@ This is a verification aid for the current checkout, not a claim that every item
 ## Checks run in this workspace
 - [x] Frontend Vitest: 116 tests passed.
 - [x] RollerGuard pytest: 32 tests passed.
-- [x] Platform server integration suite: 19 checks passed.
-- [x] Type-check, lint, Python compilation and `git diff --check` passed.
-- [ ] Docker production deployment, Playwright browser tests, Android build, real MQTT TLS, and Galaxy S10 Duos tests were not run.
+- [x] Platform server integration suite: 23 checks passed; stress suite: 800 auth requests, zero observed errors; chain suite: 56 checks passed.
+- [x] Frontend lint/type-check/Vitest passed (116 tests); combined pytest passed (52 tests; 50 under RollerGuard plus 2 PTY helper tests); desktop unittest passed (30 tests); Python compilation and `git diff --check` passed.
+- [ ] Playwright was attempted but failed before test execution because its Chromium executable is not installed.
+- [ ] `setup.sh --status` reports missing `SECRET_KEY`, uninitialized DB and inactive services; local setup wizard was not run because it would create local credentials/secrets.
+- [ ] Docker, Java/Android SDK, promtool, wasm-pack, Flutter SDK and attached hardware are unavailable here. Production deployment, Play Store/APK verification, real MQTT TLS, FIDO2 authenticator and Galaxy S10 Duos testing remain unverified.
