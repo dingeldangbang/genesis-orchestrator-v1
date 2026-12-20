@@ -50,7 +50,7 @@ class AgentDockNotifier extends StateNotifier<AgentDockState> {
       );
 
       state = state.copyWith(
-        status: result['success'] ? WorkflowStatus.completed : WorkflowStatus.failed,
+        status: result['success'] == true ? WorkflowStatus.completed : WorkflowStatus.failed,
         result: result,
       );
     } catch (e) {
