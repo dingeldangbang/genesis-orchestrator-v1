@@ -82,16 +82,33 @@ In `MainActivity.configureFlutterEngine` des separaten UHAL-Projekts:
 ```kotlin
 UhalChannelRegistrar.register(
     flutterEngine.dartExecutor.binaryMessenger,
-    this,
 )
 ```
 
 Danach werden die realen Treiber an dieser Stelle injiziert. Für BLE sind
-Android-11-Berechtigungen (`BLUETOOTH`, `BLUETOOTH_ADMIN`,
-`ACCESS_FINE_LOCATION`) sowie ein echter `BluetoothLeScanner` erforderlich;
-CAN/USB/ADB/WiFi/NFC/mDNS benötigen jeweils den passenden Host-Treiber.
-Bis zur Treiber-Injektion antworten die registrierten Methoden explizit mit
-`NATIVE_REQUIRED`. Damit ist der Vertrag aktiv registriert, ohne Hardware-
-Ergebnisse zu simulieren.
+Android-12+-Berechtigungen (`BLUETOOTH_SCAN` und `BLUETOOTH_CONNECT`) sowie
+ein echter `BluetoothLeScanner` erforderlich. Für Android 11 und älter sind
+die Legacy-Berechtigungen mit `maxSdkVersion="30"` zu deklarieren; für
+standortgebundene BLE-Scans ist zusätzlich `ACCESS_FINE_LOCATION` bis API 30
+erforderlich. Beispiel für das Manifest des Zielprojekts:
+
+```xml
+<uses-permission android:name="android.permission.BLUETOOTH"
+    android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+    android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+    android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+    android:usesPermissionFlags="neverForLocation" />
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+```
+
+Die Laufzeit-Berechtigungen `BLUETOOTH_SCAN`/`BLUETOOTH_CONNECT` müssen auf
+Android 12+ vor dem Scan bzw. Verbindungsaufbau angefragt werden; für ältere
+Geräte gilt die jeweilige Legacy-Laufzeitberechtigung. CAN/USB/ADB/WiFi/NFC/mDNS
+benötigen jeweils den passenden Host-Treiber. Bis zur Treiber-Injektion melden
+die registrierten Methoden `NATIVE_REQUIRED`; die Flutter-Referenz liefert
+keine simulierten Hardware-Ergebnisse.
 
 Details: [`../../docs/uhal-agentdock-integration.md`](../../docs/uhal-agentdock-integration.md)
