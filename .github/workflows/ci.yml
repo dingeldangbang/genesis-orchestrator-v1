@@ -190,7 +190,17 @@ jobs:
           fi
 
       - name: Analyze
-        run: flutter analyze
+        shell: bash
+        run: |
+          if ! flutter analyze > "$RUNNER_TEMP/flutter-analyze.log" 2>&1; then
+            tail -n 100 "$RUNNER_TEMP/flutter-analyze.log" | while IFS= read -r line; do
+              escaped="${line//'%'/'%25'}"
+              escaped="${escaped//$'\r'/'%0D'}"
+              escaped="${escaped//$'\n'/'%0A'}"
+              echo "::error::$escaped"
+            done
+            exit 1
+          fi
 
       - name: Test
         run: flutter test
