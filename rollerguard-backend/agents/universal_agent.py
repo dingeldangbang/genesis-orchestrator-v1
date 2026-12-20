@@ -6,6 +6,7 @@ simuliert, sondern mit ihrer echten Anforderung gemeldet.
 """
 import asyncio
 import logging
+import math
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -76,7 +77,7 @@ class UniversalAgent:
         self, device_mac: str, context: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """Durchsucht alle verfügbaren Quellen (real, keine Simulation)."""
-        results = await self.source_manager.scan_all(device_mac)
+        results = await self.source_manager.scan_all(device_mac, context)
         best = self._select_best_result(results)
         return {
             "found": best is not None,
@@ -92,7 +93,12 @@ class UniversalAgent:
         for source_id, data in results.items():
             if not isinstance(data, dict) or not data.get("found"):
                 continue
-            accuracy = ACCURACY_MAP.get(source_id, 100)
+            reported = data.get("accuracyM")
+            try:
+                reported_accuracy = float(reported)
+            except (TypeError, ValueError):
+                reported_accuracy = float("nan")
+            accuracy = reported_accuracy if math.isfinite(reported_accuracy) and reported_accuracy >= 0 else ACCURACY_MAP.get(source_id, 100)
             weight = self.learning_engine.weight_for(source_id)
             score = accuracy / max(0.1, weight)
             if score < best_accuracy:
