@@ -1,5 +1,5 @@
 name: uhal_agentdock
-description: UHAL Automotive OS × AgentDock — Flutter-Referenz (Ziel: Honeywell CT45P-X0N, Android 11)
+description: "UHAL Automotive OS × AgentDock — Flutter-Referenz (Ziel: Honeywell CT45P-X0N, Android 11)"
 publish_to: "none"
 version: 1.0.0+1
 
