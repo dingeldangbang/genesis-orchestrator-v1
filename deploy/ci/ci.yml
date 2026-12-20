@@ -165,7 +165,16 @@ jobs:
 
       - name: Set up Flutter SDK
         run: |
-          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          release_json="$RUNNER_TEMP/flutter-releases.json"
+          curl --fail --location --retry 3 --retry-all-errors \
+            https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json \
+            --output "$release_json"
+          stable_hash="$(jq -r '.current_release.stable' "$release_json")"
+          archive="$(jq -r --arg hash "$stable_hash" '.releases[] | select(.hash == $hash) | .archive' "$release_json")"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://storage.googleapis.com/flutter_infra_release/releases/$archive" \
+            --output "$RUNNER_TEMP/flutter.tar.xz"
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
