@@ -57,10 +57,10 @@ def scan_usb_dongles() -> list[dict]:
             with open(uevent, "r", encoding="ascii", errors="ignore") as f:
                 content = f.read()
             product = next((l.split("=", 1)[1].strip() for l in content.splitlines() if l.startswith("PRODUCT=")), "")
-            if not product or ":" not in product:
+            fields = product.replace(":", "/").split("/")
+            if len(fields) < 2:
                 continue
-            vid_s, pid_s = product.split(":", 1)
-            vid, pid = int(vid_s, 16), int(pid_s, 16)
+            vid, pid = int(fields[0], 16), int(fields[1], 16)
             nodes.append({
                 "id": f"usb-{vid:04x}-{pid:04x}",
                 "type": "usb_dongle",
@@ -77,9 +77,17 @@ def scan_network_mdns(timeout: float = 2.0) -> list[dict]:
     """Minimale mDNS-Broadcast-Query; ohne Antworten: [] (ehrlich)."""
     nodes: list[dict] = []
     try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
         sock.settimeout(timeout)
+        try:
+            sock.bind(("", 5353))
+            membership = socket.inet_aton("224.0.0.251") + socket.inet_aton("0.0.0.0")
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+        except OSError:
+            # Binding/join may be restricted in containers; sending remains best effort.
+            pass
         # PTR-Query auf _services._dns-sd._udp.local (binär, RFC 6763)
         query = bytes.fromhex(
             "00000000 00000000 00000001 00000000".replace(" ", "")
@@ -88,7 +96,7 @@ def scan_network_mdns(timeout: float = 2.0) -> list[dict]:
         qname = b"".join(bytes([len(p)]) + p.encode() for p in
                          ["_services", "_dns-sd", "_udp", "local"]) + b"\x00"
         query += qname + bytes.fromhex("000f0001")  # TYPE PTR, CLASS IN
-        sock.sendto(query, ("255.255.255.255", 5353))
+        sock.sendto(query, ("224.0.0.251", 5353))
         # Antworten sind in dieser Umgebung selten; wir warten kurz und
         # geben ehrlich leer zurück – der Socket wird IMMER geschlossen.
         try:
@@ -116,7 +124,7 @@ def scan_ble(timeout: float = 4.0) -> list[dict]:
         return []
     try:
         out = subprocess.run(
-            ["bluetoothctl", "devices", "--", "Pair"],
+            ["bluetoothctl", "devices", "Paired"],
             capture_output=True, text=True, timeout=timeout, check=False,
         ).stdout
     except (subprocess.SubprocessError, OSError):
@@ -147,17 +155,21 @@ async def _scan_loop(state: dict):
             nodes = await asyncio.get_running_loop().run_in_executor(None, run_scan)
         except Exception:  # noqa: BLE001
             nodes = []
-        prev_ids = {n["id"] for n in state.get("nodes", [])}
-        new_ids = {n["id"] for n in nodes}
-        state["nodes"] = nodes
-        changed = [n for n in nodes if n["id"] in new_ids - prev_ids or n["id"] in prev_ids - new_ids]
+        previous = {n["id"]: n for n in state.get("nodes", [])}
+        current = {n["id"]: n for n in nodes}
+        changed = [node for node_id, node in current.items() if previous.get(node_id) != node]
+        removed = sorted(set(previous) - set(current))
         async with _lock:
-            for client in list(_clients):
-                try:
-                    if changed:
-                        for n in changed:
-                            await client.send(json.dumps({"t": "update", "node": n}))
-                except Exception:  # noqa: BLE001
+            state["nodes"] = nodes
+            clients = list(_clients)
+        for client in clients:
+            try:
+                for node in changed:
+                    await client.send(json.dumps({"t": "update", "node": node}))
+                for node_id in removed:
+                    await client.send(json.dumps({"t": "remove", "id": node_id}))
+            except Exception:  # noqa: BLE001
+                async with _lock:
                     _clients.discard(client)
         await asyncio.sleep(SCAN_INTERVAL)
 
@@ -173,6 +185,7 @@ async def handler(websocket, path=None):
         await websocket.close(code=1008)
         return
 
+    state = globals().get("_scan_state", {})
     async with _lock:
         if len(_clients) >= SCAN_MAX_CLIENTS:
             try:
@@ -182,17 +195,19 @@ async def handler(websocket, path=None):
             await websocket.close(code=1013)
             return
         _clients.add(websocket)
+        snapshot = list(state.get("nodes") or [])
 
-    state = globals().get("_scan_state", {})
     try:
         if state.get("nodes") is not None:
-            await websocket.send(json.dumps({"t": "snapshot", "nodes": state["nodes"]}))
+            await websocket.send(json.dumps({"t": "snapshot", "nodes": snapshot}))
         audit(user["sub"], user["role"], "discovery.connect")
         async for raw in websocket:
             try:
                 if json.loads(raw).get("op") == "rescan":
-                    state["nodes"] = await asyncio.get_running_loop().run_in_executor(None, run_scan)
-                    await websocket.send(json.dumps({"t": "snapshot", "nodes": state["nodes"]}))
+                    nodes = await asyncio.get_running_loop().run_in_executor(None, run_scan)
+                    async with _lock:
+                        state["nodes"] = nodes
+                    await websocket.send(json.dumps({"t": "snapshot", "nodes": nodes}))
             except (ValueError, TypeError):
                 continue
     finally:

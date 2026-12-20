@@ -62,6 +62,10 @@ async def main() -> int:
         # 4) Unauthentifiziert
         st, _ = harness.http("GET", "/api/devices")
         check("4. Ohne Token → 401", st == 401)
+        st_preflight, _ = harness.http("OPTIONS", "/api/devices", headers={"Origin":"http://localhost:5173", "Access-Control-Request-Method":"GET", "Access-Control-Request-Headers":"authorization"})
+        st_unknown, unknown = harness.http("GET", "/api/not-a-route", token=admin)
+        check("4a. CORS-Preflight für konfigurierte Origin", st_preflight == 200)
+        check("4b. unbekannte Route liefert JSON statt HTML", st_unknown == 404 and unknown.get("type") == "error")
 
         # 5) RBAC: L1 darf kein device.delete
         st, body = harness.http("POST", "/api/devices", {"name": "rbac-dev"}, token=service)
@@ -71,6 +75,11 @@ async def main() -> int:
 
         # 6) CRUD device (L2 create)
         check("6. Device create (L2) → 201", st == 201 and bool(dev_id))
+        st_update, updated = harness.http("PATCH", f"/api/devices/{dev_id}", {"name":"rbac-dev-updated"}, token=admin)
+        st_missing_patch, _ = harness.http("PATCH", "/api/devices/no-such-device", {"name":"missing"}, token=admin)
+        st_bad_limit, _ = harness.http("GET", "/api/audit?limit=not-a-number", token=admin)
+        check("6a. PATCH device updates existing resource; unknown ID → 404", st_update == 200 and updated.get("device", {}).get("name") == "rbac-dev-updated" and st_missing_patch == 404)
+        check("6b. Audit limit rejects malformed input with 400", st_bad_limit == 400)
 
         # 7) Rate-Limiting: 21. Login → 429
         codes = [harness.login("rate@dingelschwinng.local", "rate")[0] for _ in range(harness.RATE_MAX + 1)]

@@ -12,6 +12,9 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 
 from flask import Flask, g, jsonify, request  # noqa: E402
+from flask_cors import CORS  # noqa: E402
+from werkzeug.exceptions import HTTPException  # noqa: E402
+import threading  # noqa: E402
 
 from token_revocation import init_revocation_table, is_revoked, revoke_token  # noqa: E402
 from regulation_api import init_regulation_tables, regulation_bp  # noqa: E402
@@ -49,7 +52,43 @@ from common import (  # noqa: E402
 )
 
 app = Flask(__name__)
+_allowed_origins = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", "").split(",") if origin.strip()]
+if _allowed_origins:
+    CORS(app, origins=_allowed_origins, supports_credentials=False,
+         allow_headers=["Authorization", "Content-Type"], methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"])
 app.register_blueprint(regulation_bp)
+_http_metrics: dict[tuple[str, int], int] = {}
+_metrics_lock = threading.Lock()
+
+@app.after_request
+def _record_http_metric(response):
+    if request.path != "/api/metrics":
+        key = (request.method, response.status_code)
+        with _metrics_lock:
+            _http_metrics[key] = _http_metrics.get(key, 0) + 1
+    return response
+
+@app.errorhandler(HTTPException)
+def _http_error(error):
+    return jsonify(type="error", code=error.name.upper().replace(" ", "_"), message=error.description), error.code
+
+@app.errorhandler(Exception)
+def _unexpected_error(error):
+    app.logger.exception("Unhandled request error", exc_info=error)
+    return jsonify(type="error", code="INTERNAL_ERROR", message="Interner Serverfehler"), 500
+
+@app.get("/api/metrics")
+def metrics():
+    rows = ["# HELP http_requests_total HTTP requests by method and status.", "# TYPE http_requests_total counter"]
+    with _metrics_lock:
+        for (method, status), count in sorted(_http_metrics.items()):
+            rows.append(f'http_requests_total{{method="{method}",status="{status}"}} {count}')
+    try:
+        total = db_query("SELECT COUNT(*) AS n FROM devices")[0]["n"]
+    except Exception:
+        total = 0
+    rows.extend(["# HELP nexus_devices_total Registered devices.", "# TYPE nexus_devices_total gauge", f"nexus_devices_total {total}"])
+    return app.response_class("\\n".join(rows) + "\\n", mimetype="text/plain; version=0.0.4")
 
 
 # ────────────────────────── Helpers ──────────────────────────
@@ -58,6 +97,8 @@ app.register_blueprint(regulation_bp)
 def _auth():
     g.user = None
     path = request.path
+    if request.method == "OPTIONS" and request.headers.get("Origin") in _allowed_origins:
+        return None
     if path in ("/api/login", "/api/health"):
         return
     token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
@@ -137,8 +178,8 @@ def list_devices():
 def create_device():
     if not role_allows(g.user["role"], "device.create"):
         return _forbid("device.create")
-    data = request.get_json(silent=True) or {}
-    if not data.get("name"):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("name"), str) or not data["name"].strip():
         return jsonify(error="NAME_REQUIRED"), 400
     dev_id = gen_id("dev")
     db_exec(
@@ -151,10 +192,48 @@ def create_device():
     return jsonify(device=db_query("SELECT * FROM devices WHERE id=?", (dev_id,))[0]), 201
 
 
+@app.patch("/api/devices/<dev_id>")
+def update_device(dev_id: str):
+    if not role_allows(g.user["role"], "device.update"):
+        return _forbid("device.update")
+    if not db_query("SELECT id FROM devices WHERE id=?", (dev_id,)):
+        return jsonify(error="DEVICE_NOT_FOUND"), 404
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not data:
+        return jsonify(error="INVALID_BODY"), 400
+    allowed = {"name", "kind", "vid", "pid", "mac"}
+    if set(data) - allowed:
+        return jsonify(error="INVALID_FIELDS"), 400
+    values = {}
+    for field in ("name", "kind", "mac"):
+        if field in data:
+            value = str(data[field]).strip()
+            if not value or len(value) > 200:
+                return jsonify(error="INVALID_FIELD", field=field), 400
+            values[field] = value
+    for field in ("vid", "pid"):
+        if field in data:
+            try:
+                value = int(data[field])
+            except (TypeError, ValueError):
+                return jsonify(error="INVALID_FIELD", field=field), 400
+            if not 0 <= value <= 65535:
+                return jsonify(error="INVALID_FIELD", field=field), 400
+            values[field] = value
+    if not values:
+        return jsonify(error="NO_UPDATES"), 400
+    assignments = ",".join(f"{field}=?" for field in values)
+    db_exec(f"UPDATE devices SET {assignments} WHERE id=?", (*values.values(), dev_id))
+    audit(g.user["sub"], g.user["role"], "device.update", target=dev_id)
+    return jsonify(device=db_query("SELECT * FROM devices WHERE id=?", (dev_id,))[0]), 200
+
+
 @app.delete("/api/devices/<dev_id>")
 def delete_device(dev_id: str):
     if not role_allows(g.user["role"], "device.delete"):
         return _forbid("device.delete")
+    if not db_query("SELECT id FROM devices WHERE id=?", (dev_id,)):
+        return jsonify(error="DEVICE_NOT_FOUND"), 404
     err = _critical_check("device.delete")
     if err:
         return err
@@ -211,26 +290,48 @@ def list_clients():
 
 
 @app.post("/api/clients")
+@app.post("/api/clients/register")
 def create_client():
     if not role_allows(g.user["role"], "client.create"):
         return _forbid("client.create")
     data = request.get_json(silent=True) or {}
-    if not data.get("name"):
+    if not isinstance(data, dict) or not isinstance(data.get("name"), str) or not data["name"].strip() or len(data["name"]) > 200:
         return jsonify(error="NAME_REQUIRED"), 400
+    requested_role = data.get("role", "L1")
+    if requested_role not in ("L0", "L1", "L2", "L3", "L4", "L5"):
+        return jsonify(error="INVALID_ROLE"), 400
     client_id = gen_id("cli")
     db_exec(
         "INSERT INTO clients (id,name,role,is_server,created_at) VALUES (?,?,?,?,?)",
-        (client_id, data["name"], data.get("role", "L1"), 0, now_iso()),
+        (client_id, data["name"].strip(), requested_role, 0, now_iso()),
     )
     audit(g.user["sub"], g.user["role"], "client.create", target=client_id)
     return jsonify(client=db_query("SELECT * FROM clients WHERE id=?", (client_id,))[0]), 201
 
 
+@app.delete("/api/clients/<client_id>")
+def delete_client(client_id: str):
+    if not role_allows(g.user["role"], "client.delete"):
+        return _forbid("client.delete")
+    err = _critical_check("client.delete")
+    if err:
+        return err
+    if not db_query("SELECT id FROM clients WHERE id=?", (client_id,)):
+        return jsonify(error="CLIENT_NOT_FOUND"), 404
+    db_exec("DELETE FROM pairings WHERE client_id=?", (client_id,))
+    db_exec("DELETE FROM clients WHERE id=?", (client_id,))
+    audit(g.user["sub"], g.user["role"], "client.delete", target=client_id, detail="webauthn grant consumed")
+    return jsonify(ok=True, deleted=client_id), 200
+
+
 @app.post("/api/clients/<client_id>/server")
+@app.patch("/api/clients/<client_id>/server")
 def client_as_server(client_id: str):
     """Client-als-Server (kritisch, WebAuthn)."""
     if not role_allows(g.user["role"], "client.server"):
         return _forbid("client.server")
+    if not db_query("SELECT id FROM clients WHERE id=?", (client_id,)):
+        return jsonify(error="CLIENT_NOT_FOUND"), 404
     err = _critical_check("client.server")
     if err:
         return err
@@ -255,6 +356,8 @@ def kick_client(client_id: str):
 
 @app.get("/api/webauthn/credentials")
 def webauthn_credentials():
+    if not role_allows(g.user["role"], "device.read"):
+        return _forbid("device.read")
     try:
         return jsonify(credentials=fido2_list_credentials(g.user["sub"])), 200
     except Exception as exc:  # noqa: BLE001
@@ -263,6 +366,8 @@ def webauthn_credentials():
 
 @app.post("/api/webauthn/register/begin")
 def webauthn_register_begin():
+    if not role_allows(g.user["role"], "device.read"):
+        return _forbid("device.read")
     if WEBAUTHN_MODE != "fido2":
         return jsonify(error="FIDO2_DISABLED"), 409
     try:
@@ -275,6 +380,8 @@ def webauthn_register_begin():
 
 @app.post("/api/webauthn/register/complete")
 def webauthn_register_complete():
+    if not role_allows(g.user["role"], "device.read"):
+        return _forbid("device.read")
     if WEBAUTHN_MODE != "fido2":
         return jsonify(error="FIDO2_DISABLED"), 409
     data = request.get_json(silent=True) or {}
@@ -331,7 +438,16 @@ def assert_endpoint():
 def list_audit():
     if not role_allows(g.user["role"], "device.read"):
         return _forbid("device.read")
-    limit = min(int(request.args.get("limit", "100")), 500)
+    raw_limit = request.args.get("limit", "100")
+    try:
+        limit = int(raw_limit)
+    except (TypeError, ValueError):
+        return jsonify(error="INVALID_LIMIT", message="limit muss eine Ganzzahl zwischen 1 und 500 sein"), 400
+    if not 1 <= limit <= 500:
+        return jsonify(error="INVALID_LIMIT", message="limit muss eine Ganzzahl zwischen 1 und 500 sein"), 400
+    trace_id = request.args.get("trace_id", "").strip()
+    if trace_id:
+        return jsonify(audit=db_query("SELECT * FROM audit WHERE trace_id=? ORDER BY rowid DESC LIMIT ?", (trace_id, limit)))
     return jsonify(audit=db_query("SELECT * FROM audit ORDER BY rowid DESC LIMIT ?", (limit,)))
 
 
