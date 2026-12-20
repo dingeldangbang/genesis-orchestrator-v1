@@ -169,7 +169,7 @@ jobs:
           curl --fail --location --retry 3 --retry-all-errors \
             https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json \
             --output "$release_json"
-          stable_hash="$(jq -r '.current_release.stable' "$release_json")"
+          stable_hash="$(jq -r '.releases[] | select(.version == "3.41.0" and .channel == "stable") | .hash' "$release_json" | head -n 1)"
           archive="$(jq -r --arg hash "$stable_hash" '.releases[] | select(.hash == $hash) | .archive' "$release_json")"
           curl --fail --location --retry 3 --retry-all-errors \
             "https://storage.googleapis.com/flutter_infra_release/releases/$archive" \
