@@ -54,11 +54,13 @@ Gateway-Routing und Header sind in [`deploy/nginx.conf`](deploy/nginx.conf) doku
 npm run type-check
 npm run lint
 npm test
+npx playwright install --with-deps chromium  # einmalig für lokale Browser-E2E-Tests
+npm run test:e2e
 .venv/bin/python -m pytest -q rollerguard-backend
 .venv/bin/python tests/suite.py
 ```
 
-E2E-Browser und Android erfordern zusätzliche Einrichtung. Playwright-Konfiguration und E2E-Test liegen in `playwright.config.ts` und `tests/e2e/`. Android-Build-Anforderungen: JDK 17, Android SDK API 36, AGP 8.11 und Gradle 8.13; siehe [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) und `.github/workflows/build-apk.yml`. Build-Konfiguration allein ist keine Geräte- oder 16-KB-Laufzeitvalidierung.
+Die aktive CI-Matrix liegt in `.github/workflows/ci.yml` (Frontend, Browser-E2E, Plattform-Backend, Desktop, RollerGuard, WASM und Konfigurationsprüfungen). Playwright-Konfiguration und E2E-Test liegen in `playwright.config.ts` und `tests/e2e/`; lokale E2E-Läufe benötigen Chromium. Android-Build-Anforderungen: JDK 17, Android SDK API 36, AGP 8.11 und Gradle 8.13; siehe [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) und `.github/workflows/build-apk.yml`. Build-Konfiguration allein ist keine Geräte- oder 16-KB-Laufzeitvalidierung.
 
 ## Dokumentation
 

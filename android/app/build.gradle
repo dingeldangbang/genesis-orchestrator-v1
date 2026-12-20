@@ -1,4 +1,29 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
+
+// Use the same bounded MAJOR.MINOR.PATCH mapping in local and CI builds.
+// Play-compatible versionCode ceiling: 2,100,000,000.
+def packageVersion = new JsonSlurper().parse(rootProject.file('../package.json')).version.toString()
+def appVersionName = (System.getenv('APP_VERSION') ?: packageVersion).replaceFirst(/^v/, '')
+def semverMatch = appVersionName =~ /^(\d+)\.(\d+)\.(\d+)$/
+if (!semverMatch.matches()) {
+    throw new GradleException("APP_VERSION must be plain MAJOR.MINOR.PATCH: ${appVersionName}")
+}
+def versionMajor = new BigInteger(semverMatch[0][1])
+def versionMinor = new BigInteger(semverMatch[0][2])
+def versionPatch = new BigInteger(semverMatch[0][3])
+if (versionMinor > 999 || versionPatch > 999) {
+    throw new GradleException('Android versionCode mapping requires MINOR and PATCH below 1000')
+}
+def derivedVersionCode = versionMajor * 1000000 + versionMinor * 1000 + versionPatch
+if (derivedVersionCode > 2100000000) {
+    throw new GradleException('Derived Android versionCode exceeds the Play-compatible limit')
+}
+def appVersionCode = System.getenv('APP_VERSION_CODE') ?: derivedVersionCode.toString()
+if (!(appVersionCode ==~ /\d+/) || new BigInteger(appVersionCode) < 1 || new BigInteger(appVersionCode) > 2100000000) {
+    throw new GradleException('APP_VERSION_CODE must be between 1 and 2,100,000,000')
+}
 
 // Release-Signierung: Werte kommen aus Umgebungsvariablen (CI: Secrets,
 // lokal: export ...). Ohne Keystore wird mit dem Debug-Schlüssel signiert,
@@ -16,8 +41,8 @@ android {
         applicationId "com.dingelschwinng.moeagent"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode Integer.parseInt(System.getenv('APP_VERSION_CODE') ?: '1')
-        versionName System.getenv('APP_VERSION') ?: '1.13.0'
+        versionCode appVersionCode.toInteger()
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -25,13 +25,15 @@ This is a verification aid for the current checkout, not a claim that every item
 ## Android, CI and setup
 - [x] Android Gradle files target API 36 with AGP 8.11.0 / Gradle 8.13; `.github/workflows/build-apk.yml` contains API 36, signing, package/target and zipalign checks.
 - [ ] Android release build, APK signature/alignment checks on a produced artifact, Play submission and physical-device compatibility are not validated here.
+- [x] `.github/workflows/ci.yml` is the active pinned CI matrix; `deploy/ci/ci.yml` is a reference mirror. CI execution for these newly activated jobs is pending the next GitHub run.
 - [x] Setup scripts and integration checker are present; inspect local output and secrets before applying repairs.
 
 ## Checks run in this workspace
-- [x] Frontend Vitest: 116 tests passed.
-- [x] RollerGuard pytest: 32 tests passed.
-- [x] Platform server integration suite: 23 checks passed; stress suite: 800 auth requests, zero observed errors; chain suite: 56 checks passed.
-- [x] Frontend lint/type-check/Vitest passed (116 tests); combined pytest passed (52 tests; 50 under RollerGuard plus 2 PTY helper tests); desktop unittest passed (30 tests); Python compilation and `git diff --check` passed.
-- [ ] Playwright was attempted but failed before test execution because its Chromium executable is not installed.
+- [x] Frontend lint/type-check/build passed; Vitest: 119 tests passed (including login/logout route regression tests).
+- [x] RollerGuard pytest: 50 tests passed; PTY helper tests: 2 passed; desktop unittest: 30 passed.
+- [x] Platform server integration suite: 23 checks passed on rerun; stress suite: 800 auth requests, zero observed errors; chain suite: 56 checks passed. First suite attempt had a transient connection drop during the rate-limit case.
+- [x] Python syntax, shell syntax, YAML/JSON parsing passed. `npm audit fix` refreshed compatible lockfile dependencies.
+- [ ] Playwright browser run remains unverified because Chromium is not installed in this environment; CI installs Chromium. npm audit still reports vulnerabilities requiring major dependency upgrades (see the audit note below).
+- [ ] Dependency follow-up: `npm audit` still reports 22 vulnerabilities (4 critical, 3 high, 15 moderate); `npm audit --omit=dev` reports 4 (3 high, 1 moderate). Remaining production paths include Transformers/sharp, i18next and tar. Their advisory fixes require major or dependency-chain upgrades; do not force-update without model/i18n/Capacitor regression testing.
 - [ ] `setup.sh --status` reports missing `SECRET_KEY`, uninitialized DB and inactive services; local setup wizard was not run because it would create local credentials/secrets.
 - [ ] Docker, Java/Android SDK, promtool, wasm-pack, Flutter SDK and attached hardware are unavailable here. Production deployment, Play Store/APK verification, real MQTT TLS, FIDO2 authenticator and Galaxy S10 Duos testing remain unverified.

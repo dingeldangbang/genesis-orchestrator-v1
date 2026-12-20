@@ -1,9 +1,12 @@
 # Einfache Installation auf Samsung Galaxy S10
 
-## Installation
-1. Öffne im Chrome-Browser die Projekt-Releases und lade die aktuelle `-release.apk` herunter.
-2. Öffne den Download. Falls Android nachfragt, erlaube Chrome unter **Einstellungen → Apps aus dieser Quelle installieren**.
-3. Kehre zurück, tippe **Installieren** und anschließend **Öffnen**.
+## APK herunterladen und installieren
+1. Öffne im angemeldeten GitHub-Konto die [Build-Aktionen](https://github.com/dingeldangbang/genesis-orchestrator-v1/actions/workflows/build-apk.yml) und wähle einen erfolgreichen Lauf.
+2. Lade dort das Actions-Artifact **`DinGelSchwinG-APK`** herunter und entpacke es. Wähle die Datei mit `-release.apk` im Namen.
+3. Öffne den Download. Falls Android nachfragt, erlaube Chrome unter **Einstellungen → Apps aus dieser Quelle installieren**.
+4. Kehre zurück, tippe **Installieren** und anschließend **Öffnen**.
+
+**Hinweis:** Ein Actions-Artifact ist zeitlich befristet und erfordert GitHub-Zugriff. Ein öffentliches GitHub Release mit APK-Anhang ist nur verfügbar, wenn der Betreiber es ausdrücklich veröffentlicht hat. Ohne vollständige Keystore-Konfiguration kann das Release-APK mit einem Debug-Schlüssel signiert sein; es ist dann nicht für den Play Store bestimmt.
 
 ## Geführte Einrichtung
 Die App begleitet dich durch Ort, Geräteverknüpfung, kurze Sicherheitseinweisung und Startprüfung. GPS ist optional beim Vorabtest; du kannst Standortdaten auch manuell eingeben.

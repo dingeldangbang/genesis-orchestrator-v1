@@ -238,7 +238,7 @@ class _AgentDockScreenState extends ConsumerState<AgentDockScreen> {
                 ],
               )
             : Text(
-                '▶ Workflow starten (${_selectedVehicle})',
+                '▶ Workflow starten ($_selectedVehicle)',
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
       ),
@@ -247,7 +247,7 @@ class _AgentDockScreenState extends ConsumerState<AgentDockScreen> {
 
   Widget _buildResultCard(Map<String, dynamic> result) {
     return Card(
-      color: AppColors.success.withOpacity(0.1),
+      color: const Color(0x1A22C55E),
       child: Padding(
         padding: const EdgeInsets.all(AppDimens.md),
         child: Column(
@@ -284,7 +284,7 @@ class _AgentDockScreenState extends ConsumerState<AgentDockScreen> {
 
   Widget _buildErrorCard(String error) {
     return Card(
-      color: AppColors.error.withOpacity(0.1),
+      color: const Color(0x1AEF4444),
       child: Padding(
         padding: const EdgeInsets.all(AppDimens.md),
         child: Column(

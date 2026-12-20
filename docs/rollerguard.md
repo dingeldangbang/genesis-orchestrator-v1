@@ -101,7 +101,7 @@ keine Fake-Karte gezeichnet** — ehrlicher Offline-Zustand.
 | Agent-Konfiguration (Dauer/Intervall/Priorität) | ✅ real, persistiert |
 | Vollständiger Log-Trace | ✅ real |
 | Service Worker (Offline + Background Sync) | ✅ real |
-| APK-Bereitstellung via GitHub Releases | ✅ bewährte Tag-Pipeline |
+| APK-Bereitstellung | ✅ Actions-Artifact nach erfolgreichem CI-Build; Release-Anhang erst nach expliziter Veröffentlichung |
 | FastAPI-Backend (Host) | ✅ Referenz-Implementierung |
 | MQTT-Broker mit SSL | ⚠️ Host-Setup (siehe Spezifikation Phase 1, nicht Teil der APK) |
 

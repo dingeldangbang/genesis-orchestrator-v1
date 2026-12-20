@@ -8,7 +8,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/datasources/agentdock_bridge.dart';
+import '../../data/datasources/agentdock_bridge.dart';
 
 // ============================================================
 // PROVIDERS
@@ -50,7 +50,7 @@ class AgentDockNotifier extends StateNotifier<AgentDockState> {
       );
 
       state = state.copyWith(
-        status: result['success'] ? WorkflowStatus.completed : WorkflowStatus.failed,
+        status: result['success'] == true ? WorkflowStatus.completed : WorkflowStatus.failed,
         result: result,
       );
     } catch (e) {
@@ -63,8 +63,9 @@ class AgentDockNotifier extends StateNotifier<AgentDockState> {
 
   Future<void> createSession(String vehicleId) async {
     final result = await _bridge.createSession(vehicleId: vehicleId);
-    if (result['success']) {
-      state = state.copyWith(sessionId: result['sessionId']);
+    final sessionId = result['sessionId'];
+    if (sessionId is String && sessionId.isNotEmpty) {
+      state = state.copyWith(sessionId: sessionId);
     }
   }
 

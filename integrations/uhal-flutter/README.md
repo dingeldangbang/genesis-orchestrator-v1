@@ -55,9 +55,9 @@ teilen einen Vertrag:
 | `executeNode` | `nodeType`, `command`, `parameters` | `{ success, data, error? }` |
 | `executeWorkflow` | `workflowName`, `parameters` | `{ success, workflow, results, ... }` |
 | `executeTool` | `toolName`, `parameters` | `{ success, data, error? }` |
-| `createSession` | `vehicleId`, `metadata` | `{ success, sessionId, ... }` |
-| `getSession` | `sessionId` | Session-Objekt |
-| `closeSession` | `sessionId` | `{ success }` |
+| `createSession` | `vehicleId`, `metadata` | Das serialisierte `AgentSession`-Objekt: `{ sessionId, vehicleId, createdAt, metadata, history, closedAt? }` (kein `{ success, ... }`-Wrapper) |
+| `getSession` | `sessionId` | Session-Objekt oder `null`, wenn nicht vorhanden |
+| `closeSession` | `sessionId` | `bool` (direkte Rückgabe von `SessionManager.closeSession`) |
 | `runEvaluation` | `agentId`, `evaluationType`, `parameters` | Evaluations-Report |
 
 ### `com.uhal.hardware`
@@ -67,7 +67,7 @@ USB (`usbList/usbConnect/usbDisconnect/usbRead/usbWrite`),
 CAN (`canListInterfaces/canConnect/canReadPid/canSendMessage`),
 WiFi (`wifiScan/wifiConnect/wifiDisconnect/wifiStatus`),
 NFC (`nfcReadTag/nfcWriteTag`), ADB (`adbConnect/adbDisconnect/adbShell/adbLogcat`),
-mDNS (`mdnsDiscover`) plus Callbacks `onHardwareStatus`, `onDeviceDiscovered`, `onTelemetry`.
+mDNS (`mdnsDiscover`) sowie Rückrufe `onHardwareStatus`, `onDeviceDiscovered`, `onTelemetry`. Der BLE-Adapter verwendet zusätzlich `com.uhal.hardware/events` als `EventChannel`; bis zur Treiber-Injektion endet ein Listener explizit mit `NATIVE_REQUIRED`. Methodenaufrufe und Event-Stream geben native Fehler (einschließlich `NATIVE_REQUIRED`) an die UI weiter, statt sie als leere Hardware-Ergebnisse zu tarnen.
 
 ## Angepasste Stellen gegenüber der Ursprungsspezifikation
 
@@ -80,18 +80,33 @@ mDNS (`mdnsDiscover`) plus Callbacks `onHardwareStatus`, `onDeviceDiscovered`, `
 In `MainActivity.configureFlutterEngine` des separaten UHAL-Projekts:
 
 ```kotlin
-UhalChannelRegistrar.register(
-    flutterEngine.dartExecutor.binaryMessenger,
-    this,
-)
+UhalChannelRegistrar.register(flutterEngine.dartExecutor.binaryMessenger)
 ```
 
 Danach werden die realen Treiber an dieser Stelle injiziert. Für BLE sind
-Android-11-Berechtigungen (`BLUETOOTH`, `BLUETOOTH_ADMIN`,
-`ACCESS_FINE_LOCATION`) sowie ein echter `BluetoothLeScanner` erforderlich;
-CAN/USB/ADB/WiFi/NFC/mDNS benötigen jeweils den passenden Host-Treiber.
-Bis zur Treiber-Injektion antworten die registrierten Methoden explizit mit
-`NATIVE_REQUIRED`. Damit ist der Vertrag aktiv registriert, ohne Hardware-
-Ergebnisse zu simulieren.
+Android-12+-Berechtigungen (`BLUETOOTH_SCAN` und `BLUETOOTH_CONNECT`) sowie
+ein echter `BluetoothLeScanner` erforderlich. Für Android 11 und älter sind
+die Legacy-Berechtigungen mit `maxSdkVersion="30"` zu deklarieren; für
+standortgebundene BLE-Scans ist zusätzlich `ACCESS_FINE_LOCATION` bis API 30
+erforderlich. Beispiel für das Manifest des Zielprojekts:
+
+```xml
+<uses-permission android:name="android.permission.BLUETOOTH"
+    android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+    android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+    android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+    android:usesPermissionFlags="neverForLocation" />
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+```
+
+Die Laufzeit-Berechtigungen `BLUETOOTH_SCAN`/`BLUETOOTH_CONNECT` müssen auf
+Android 12+ vor dem Scan bzw. Verbindungsaufbau angefragt werden; für ältere
+Geräte gilt die jeweilige Legacy-Laufzeitberechtigung. CAN/USB/ADB/WiFi/NFC/mDNS
+benötigen jeweils den passenden Host-Treiber. Bis zur Treiber-Injektion melden
+die registrierten Methoden `NATIVE_REQUIRED`; die Flutter-Referenz liefert
+keine simulierten Hardware-Ergebnisse.
 
 Details: [`../../docs/uhal-agentdock-integration.md`](../../docs/uhal-agentdock-integration.md)

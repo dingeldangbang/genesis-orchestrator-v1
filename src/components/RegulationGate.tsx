@@ -145,7 +145,7 @@ export default function RegulationGate({
     'bg-[#020617]/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-400/60 w-full';
   const labelCls = 'text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1 block';
   const btnCls =
-    'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-lg hover:brightness-110 transition disabled:opacity-50';
+    'min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-lg hover:brightness-110 transition disabled:opacity-50';
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-[#120c02] via-[#0a0704] to-[#020617] text-slate-200 flex items-start justify-center p-4 md:p-8">

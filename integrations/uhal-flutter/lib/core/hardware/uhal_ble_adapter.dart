@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,7 +65,7 @@ final class UhalBleAdapter {
       return success ?? false;
     } catch (error, stack) {
       AppLogger.e('UHAL BLE Connection Fehler: $error', error, stack);
-      return false;
+      rethrow;
     }
   }
 
@@ -104,7 +103,7 @@ final class UhalBleAdapter {
       return success ?? false;
     } catch (error, stack) {
       AppLogger.e('UHAL BLE Write Fehler: $error', error, stack);
-      return false;
+      rethrow;
     }
   }
 
