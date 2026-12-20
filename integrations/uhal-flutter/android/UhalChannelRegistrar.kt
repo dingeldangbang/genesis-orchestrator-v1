@@ -1,5 +1,6 @@
 package com.uhal.automotive
 
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.BinaryMessenger
 
@@ -17,6 +18,7 @@ import io.flutter.plugin.common.BinaryMessenger
 object UhalChannelRegistrar {
     private const val AGENTDOCK = "com.uhal.agentdock"
     private const val HARDWARE = "com.uhal.hardware"
+    private const val HARDWARE_EVENTS = "com.uhal.hardware/events"
 
     private val agentDockMethods = setOf(
         "executeNode", "executeWorkflow", "executeTool", "createSession",
@@ -45,6 +47,18 @@ object UhalChannelRegistrar {
                 mapOf("channel" to AGENTDOCK, "method" to call.method)
             )
         }
+
+        EventChannel(messenger, HARDWARE_EVENTS).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                events?.error(
+                    "NATIVE_REQUIRED",
+                    "Hardware-Ereignisse benötigen einen angeschlossenen UHAL-Treiber.",
+                    mapOf("channel" to HARDWARE_EVENTS)
+                )
+            }
+
+            override fun onCancel(arguments: Any?) = Unit
+        })
 
         MethodChannel(messenger, HARDWARE).setMethodCallHandler { call, result ->
             if (call.method !in hardwareMethods) {

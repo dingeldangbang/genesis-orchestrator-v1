@@ -66,7 +66,7 @@ final class UhalBleAdapter {
       return success ?? false;
     } catch (error, stack) {
       AppLogger.e('UHAL BLE Connection Fehler: $error', error, stack);
-      return false;
+      rethrow;
     }
   }
 
@@ -104,7 +104,7 @@ final class UhalBleAdapter {
       return success ?? false;
     } catch (error, stack) {
       AppLogger.e('UHAL BLE Write Fehler: $error', error, stack);
-      return false;
+      rethrow;
     }
   }
 

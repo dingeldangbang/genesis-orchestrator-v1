@@ -63,8 +63,9 @@ class AgentDockNotifier extends StateNotifier<AgentDockState> {
 
   Future<void> createSession(String vehicleId) async {
     final result = await _bridge.createSession(vehicleId: vehicleId);
-    if (result['success']) {
-      state = state.copyWith(sessionId: result['sessionId']);
+    final sessionId = result['sessionId'];
+    if (sessionId is String && sessionId.isNotEmpty) {
+      state = state.copyWith(sessionId: sessionId);
     }
   }
 

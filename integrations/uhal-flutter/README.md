@@ -55,9 +55,9 @@ teilen einen Vertrag:
 | `executeNode` | `nodeType`, `command`, `parameters` | `{ success, data, error? }` |
 | `executeWorkflow` | `workflowName`, `parameters` | `{ success, workflow, results, ... }` |
 | `executeTool` | `toolName`, `parameters` | `{ success, data, error? }` |
-| `createSession` | `vehicleId`, `metadata` | `{ success, sessionId, ... }` |
-| `getSession` | `sessionId` | Session-Objekt |
-| `closeSession` | `sessionId` | `{ success }` |
+| `createSession` | `vehicleId`, `metadata` | Das serialisierte `AgentSession`-Objekt: `{ sessionId, vehicleId, createdAt, metadata, history, closedAt? }` (kein `{ success, ... }`-Wrapper) |
+| `getSession` | `sessionId` | Session-Objekt oder `null`, wenn nicht vorhanden |
+| `closeSession` | `sessionId` | `bool` (direkte Rückgabe von `SessionManager.closeSession`) |
 | `runEvaluation` | `agentId`, `evaluationType`, `parameters` | Evaluations-Report |
 
 ### `com.uhal.hardware`
@@ -67,7 +67,7 @@ USB (`usbList/usbConnect/usbDisconnect/usbRead/usbWrite`),
 CAN (`canListInterfaces/canConnect/canReadPid/canSendMessage`),
 WiFi (`wifiScan/wifiConnect/wifiDisconnect/wifiStatus`),
 NFC (`nfcReadTag/nfcWriteTag`), ADB (`adbConnect/adbDisconnect/adbShell/adbLogcat`),
-mDNS (`mdnsDiscover`) plus Callbacks `onHardwareStatus`, `onDeviceDiscovered`, `onTelemetry`.
+mDNS (`mdnsDiscover`) sowie Rückrufe `onHardwareStatus`, `onDeviceDiscovered`, `onTelemetry`. Der BLE-Adapter verwendet zusätzlich `com.uhal.hardware/events` als `EventChannel`; bis zur Treiber-Injektion endet ein Listener explizit mit `NATIVE_REQUIRED`. Methodenaufrufe und Event-Stream geben native Fehler (einschließlich `NATIVE_REQUIRED`) an die UI weiter, statt sie als leere Hardware-Ergebnisse zu tarnen.
 
 ## Angepasste Stellen gegenüber der Ursprungsspezifikation
 
@@ -80,9 +80,7 @@ mDNS (`mdnsDiscover`) plus Callbacks `onHardwareStatus`, `onDeviceDiscovered`, `
 In `MainActivity.configureFlutterEngine` des separaten UHAL-Projekts:
 
 ```kotlin
-UhalChannelRegistrar.register(
-    flutterEngine.dartExecutor.binaryMessenger,
-)
+UhalChannelRegistrar.register(flutterEngine.dartExecutor.binaryMessenger)
 ```
 
 Danach werden die realen Treiber an dieser Stelle injiziert. Für BLE sind

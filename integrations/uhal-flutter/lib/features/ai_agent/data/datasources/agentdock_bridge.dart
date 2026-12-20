@@ -78,6 +78,7 @@ class AgentDockBridge {
       nodeType: 'uhal_workshop',
       command: action,
       parameters: {
+        'action': action,
         'vehicleId': vehicleId,
         ...parameters ?? {},
       },
@@ -129,33 +130,36 @@ class AgentDockBridge {
         'metadata': metadata ?? {},
       });
       return Map<String, dynamic>.from(result as Map);
-    } catch (e) {
-      AppLogger.error('[AgentDock] createSession fehlgeschlagen: $e');
-      return {'success': false, 'error': e.toString()};
+    } catch (e, stack) {
+      AppLogger.error('[AgentDock] createSession fehlgeschlagen: $e', e, stack);
+      rethrow;
     }
   }
 
-  Future<Map<String, dynamic>> getSession(String sessionId) async {
+  Future<Map<String, dynamic>?> getSession(String sessionId) async {
     try {
-      final result = await _channel.invokeMethod('getSession', {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('getSession', {
         'sessionId': sessionId,
       });
-      return Map<String, dynamic>.from(result as Map);
-    } catch (e) {
-      AppLogger.error('[AgentDock] getSession fehlgeschlagen: $e');
-      return {'success': false, 'error': e.toString()};
+      return result == null ? null : Map<String, dynamic>.from(result);
+    } catch (e, stack) {
+      AppLogger.error('[AgentDock] getSession fehlgeschlagen: $e', e, stack);
+      rethrow;
     }
   }
 
-  Future<Map<String, dynamic>> closeSession(String sessionId) async {
+  Future<bool> closeSession(String sessionId) async {
     try {
-      final result = await _channel.invokeMethod('closeSession', {
+      final result = await _channel.invokeMethod<bool>('closeSession', {
         'sessionId': sessionId,
       });
-      return Map<String, dynamic>.from(result as Map);
-    } catch (e) {
-      AppLogger.error('[AgentDock] closeSession fehlgeschlagen: $e');
-      return {'success': false, 'error': e.toString()};
+      if (result == null) {
+        throw StateError('closeSession returned null; expected a bool');
+      }
+      return result;
+    } catch (e, stack) {
+      AppLogger.error('[AgentDock] closeSession fehlgeschlagen: $e', e, stack);
+      rethrow;
     }
   }
 

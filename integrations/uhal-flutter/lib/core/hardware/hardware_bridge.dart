@@ -6,9 +6,9 @@
 // ============================================================
 
 import 'dart:async';
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
 
-import '../utils/logger.dart';
+import 'package:flutter/services.dart';
 
 // ============================================================
 // HARDWARE BRIDGE
@@ -63,37 +63,23 @@ class HardwareBridge {
 
   // --- BLE ---
   Future<List<Map<String, dynamic>>> bleScan({Duration? timeout}) async {
-    try {
-      final result = await _channel.invokeMethod('bleScan', {
-        'timeout': timeout?.inMilliseconds ?? 5000,
-      });
-      return List<Map<String, dynamic>>.from(result as List);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] bleScan fehlgeschlagen: $e');
-      return [];
-    }
+    final result = await _channel.invokeMethod('bleScan', {
+      'timeout': timeout?.inMilliseconds ?? 5000,
+    });
+    return List<Map<String, dynamic>>.from(result as List);
   }
 
   Future<bool> bleConnect(String address) async {
-    try {
-      final result = await _channel.invokeMethod('bleConnect', {
-        'address': address,
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] bleConnect fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('bleConnect', {
+      'address': address,
+    });
+    return result as bool? ?? false;
   }
 
   Future<void> bleDisconnect(String address) async {
-    try {
-      await _channel.invokeMethod('bleDisconnect', {
-        'address': address,
-      });
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] bleDisconnect fehlgeschlagen: $e');
-    }
+    await _channel.invokeMethod('bleDisconnect', {
+      'address': address,
+    });
   }
 
   Future<Map<String, dynamic>> bleReadCharacteristic({
@@ -101,17 +87,12 @@ class HardwareBridge {
     required String serviceUuid,
     required String characteristicUuid,
   }) async {
-    try {
-      final result = await _channel.invokeMethod('bleReadCharacteristic', {
-        'address': address,
-        'serviceUuid': serviceUuid,
-        'characteristicUuid': characteristicUuid,
-      });
-      return Map<String, dynamic>.from(result as Map);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] bleReadCharacteristic fehlgeschlagen: $e');
-      return {};
-    }
+    final result = await _channel.invokeMethod('bleReadCharacteristic', {
+      'address': address,
+      'serviceUuid': serviceUuid,
+      'characteristicUuid': characteristicUuid,
+    });
+    return Map<String, dynamic>.from(result as Map);
   }
 
   Future<bool> bleWriteCharacteristic({
@@ -120,18 +101,13 @@ class HardwareBridge {
     required String characteristicUuid,
     required Uint8List data,
   }) async {
-    try {
-      final result = await _channel.invokeMethod('bleWriteCharacteristic', {
-        'address': address,
-        'serviceUuid': serviceUuid,
-        'characteristicUuid': characteristicUuid,
-        'data': data.toList(),
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] bleWriteCharacteristic fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('bleWriteCharacteristic', {
+      'address': address,
+      'serviceUuid': serviceUuid,
+      'characteristicUuid': characteristicUuid,
+      'data': data.toList(),
+    });
+    return result as bool? ?? false;
   }
 
   Future<bool> bleSubscribeNotifications({
@@ -139,99 +115,60 @@ class HardwareBridge {
     required String serviceUuid,
     required String characteristicUuid,
   }) async {
-    try {
-      final result = await _channel.invokeMethod('bleSubscribeNotifications', {
-        'address': address,
-        'serviceUuid': serviceUuid,
-        'characteristicUuid': characteristicUuid,
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] bleSubscribeNotifications fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('bleSubscribeNotifications', {
+      'address': address,
+      'serviceUuid': serviceUuid,
+      'characteristicUuid': characteristicUuid,
+    });
+    return result as bool? ?? false;
   }
 
   // --- USB ---
   Future<List<Map<String, dynamic>>> usbList() async {
-    try {
-      final result = await _channel.invokeMethod('usbList');
-      return List<Map<String, dynamic>>.from(result as List);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] usbList fehlgeschlagen: $e');
-      return [];
-    }
+    final result = await _channel.invokeMethod('usbList');
+    return List<Map<String, dynamic>>.from(result as List);
   }
 
   Future<bool> usbConnect(String devicePath) async {
-    try {
-      final result = await _channel.invokeMethod('usbConnect', {
-        'devicePath': devicePath,
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] usbConnect fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('usbConnect', {
+      'devicePath': devicePath,
+    });
+    return result as bool? ?? false;
   }
 
   Future<void> usbDisconnect(String devicePath) async {
-    try {
-      await _channel.invokeMethod('usbDisconnect', {
-        'devicePath': devicePath,
-      });
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] usbDisconnect fehlgeschlagen: $e');
-    }
+    await _channel.invokeMethod('usbDisconnect', {
+      'devicePath': devicePath,
+    });
   }
 
   Future<Uint8List> usbRead(String devicePath, int length) async {
-    try {
-      final result = await _channel.invokeMethod('usbRead', {
-        'devicePath': devicePath,
-        'length': length,
-      });
-      return Uint8List.fromList(List<int>.from(result as List));
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] usbRead fehlgeschlagen: $e');
-      return Uint8List(0);
-    }
+    final result = await _channel.invokeMethod('usbRead', {
+      'devicePath': devicePath,
+      'length': length,
+    });
+    return Uint8List.fromList(List<int>.from(result as List));
   }
 
   Future<bool> usbWrite(String devicePath, Uint8List data) async {
-    try {
-      final result = await _channel.invokeMethod('usbWrite', {
-        'devicePath': devicePath,
-        'data': data.toList(),
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] usbWrite fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('usbWrite', {
+      'devicePath': devicePath,
+      'data': data.toList(),
+    });
+    return result as bool? ?? false;
   }
 
   // --- CAN ---
   Future<List<Map<String, dynamic>>> canListInterfaces() async {
-    try {
-      final result = await _channel.invokeMethod('canListInterfaces');
-      return List<Map<String, dynamic>>.from(result as List);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] canListInterfaces fehlgeschlagen: $e');
-      return [];
-    }
+    final result = await _channel.invokeMethod('canListInterfaces');
+    return List<Map<String, dynamic>>.from(result as List);
   }
 
   Future<bool> canConnect(String interface) async {
-    try {
-      final result = await _channel.invokeMethod('canConnect', {
-        'interface': interface,
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] canConnect fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('canConnect', {
+      'interface': interface,
+    });
+    return result as bool? ?? false;
   }
 
   Future<Map<String, dynamic>> canReadPid({
@@ -239,17 +176,12 @@ class HardwareBridge {
     required int pid,
     int timeoutMs = 1000,
   }) async {
-    try {
-      final result = await _channel.invokeMethod('canReadPid', {
-        'interface': interface,
-        'pid': pid,
-        'timeoutMs': timeoutMs,
-      });
-      return Map<String, dynamic>.from(result as Map);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] canReadPid fehlgeschlagen: $e');
-      return {};
-    }
+    final result = await _channel.invokeMethod('canReadPid', {
+      'interface': interface,
+      'pid': pid,
+      'timeoutMs': timeoutMs,
+    });
+    return Map<String, dynamic>.from(result as Map);
   }
 
   Future<bool> canSendMessage({
@@ -257,83 +189,49 @@ class HardwareBridge {
     required int id,
     required Uint8List data,
   }) async {
-    try {
-      final result = await _channel.invokeMethod('canSendMessage', {
-        'interface': interface,
-        'id': id,
-        'data': data.toList(),
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] canSendMessage fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('canSendMessage', {
+      'interface': interface,
+      'id': id,
+      'data': data.toList(),
+    });
+    return result as bool? ?? false;
   }
 
   // --- WiFi ---
   Future<List<Map<String, dynamic>>> wifiScan() async {
-    try {
-      final result = await _channel.invokeMethod('wifiScan');
-      return List<Map<String, dynamic>>.from(result as List);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] wifiScan fehlgeschlagen: $e');
-      return [];
-    }
+    final result = await _channel.invokeMethod('wifiScan');
+    return List<Map<String, dynamic>>.from(result as List);
   }
 
   Future<bool> wifiConnect(String ssid, String password) async {
-    try {
-      final result = await _channel.invokeMethod('wifiConnect', {
-        'ssid': ssid,
-        'password': password,
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] wifiConnect fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('wifiConnect', {
+      'ssid': ssid,
+      'password': password,
+    });
+    return result as bool? ?? false;
   }
 
   Future<void> wifiDisconnect() async {
-    try {
-      await _channel.invokeMethod('wifiDisconnect');
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] wifiDisconnect fehlgeschlagen: $e');
-    }
+    await _channel.invokeMethod('wifiDisconnect');
   }
 
   Future<Map<String, dynamic>> wifiStatus() async {
-    try {
-      final result = await _channel.invokeMethod('wifiStatus');
-      return Map<String, dynamic>.from(result as Map);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] wifiStatus fehlgeschlagen: $e');
-      return {};
-    }
+    final result = await _channel.invokeMethod('wifiStatus');
+    return Map<String, dynamic>.from(result as Map);
   }
 
   // --- NFC ---
   Future<String?> nfcReadTag() async {
-    try {
-      final result = await _channel.invokeMethod('nfcReadTag');
-      return result as String?;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] nfcReadTag fehlgeschlagen: $e');
-      return null;
-    }
+    final result = await _channel.invokeMethod('nfcReadTag');
+    return result as String?;
   }
 
   Future<bool> nfcWriteTag(String uid, Map<String, String> ndefData) async {
-    try {
-      final result = await _channel.invokeMethod('nfcWriteTag', {
-        'uid': uid,
-        'ndefData': ndefData,
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] nfcWriteTag fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('nfcWriteTag', {
+      'uid': uid,
+      'ndefData': ndefData,
+    });
+    return result as bool? ?? false;
   }
 
   // ============================================================
@@ -341,48 +239,29 @@ class HardwareBridge {
   // ============================================================
 
   Future<bool> adbConnect(String ip, {int port = 5555}) async {
-    try {
-      final result = await _channel.invokeMethod('adbConnect', {
-        'ip': ip,
-        'port': port,
-      });
-      return result as bool? ?? false;
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] adbConnect fehlgeschlagen: $e');
-      return false;
-    }
+    final result = await _channel.invokeMethod('adbConnect', {
+      'ip': ip,
+      'port': port,
+    });
+    return result as bool? ?? false;
   }
 
   Future<void> adbDisconnect() async {
-    try {
-      await _channel.invokeMethod('adbDisconnect');
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] adbDisconnect fehlgeschlagen: $e');
-    }
+    await _channel.invokeMethod('adbDisconnect');
   }
 
   Future<String> adbShell(String command) async {
-    try {
-      final result = await _channel.invokeMethod('adbShell', {
-        'command': command,
-      });
-      return result as String? ?? '';
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] adbShell fehlgeschlagen: $e');
-      return '';
-    }
+    final result = await _channel.invokeMethod('adbShell', {
+      'command': command,
+    });
+    return result as String? ?? '';
   }
 
   Future<List<String>> adbLogcat({String? filter}) async {
-    try {
-      final result = await _channel.invokeMethod('adbLogcat', {
-        'filter': filter,
-      });
-      return List<String>.from(result as List);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] adbLogcat fehlgeschlagen: $e');
-      return [];
-    }
+    final result = await _channel.invokeMethod('adbLogcat', {
+      'filter': filter,
+    });
+    return List<String>.from(result as List);
   }
 
   // ============================================================
@@ -390,15 +269,10 @@ class HardwareBridge {
   // ============================================================
 
   Future<List<Map<String, dynamic>>> mdnsDiscover({String? serviceType}) async {
-    try {
-      final result = await _channel.invokeMethod('mdnsDiscover', {
-        'serviceType': serviceType ?? '_http._tcp.local.',
-      });
-      return List<Map<String, dynamic>>.from(result as List);
-    } catch (e) {
-      AppLogger.error('[HardwareBridge] mdnsDiscover fehlgeschlagen: $e');
-      return [];
-    }
+    final result = await _channel.invokeMethod('mdnsDiscover', {
+      'serviceType': serviceType ?? '_http._tcp.local.',
+    });
+    return List<Map<String, dynamic>>.from(result as List);
   }
 
   // ============================================================
