@@ -17,6 +17,8 @@ import { checkEndpoints, ipGeolocate, macOuiLookup, type EndpointCheck, type IpG
 import { patternLearner, type TemporalPattern } from '../lib/rollerguard/patterns';
 import { checkBackend, type BackendStatus } from '../lib/rollerguard/backendClient';
 import { getBackendBase, setBackendBase } from '../config/rollerguardBackend';
+import { clearAuthToken, getAuthToken, loginAgainstGateway } from '../lib/platform/authToken';
+import { getGatewayBase } from '../lib/platform/services';
 import { checkInLog, readNfcTag, webNfcAvailable } from '../lib/rollerguard/checkin';
 import { listenForChirp, type AcousticResult } from '../lib/rollerguard/acoustic';
 import { osmTileXY } from '../lib/spatial/geo';
@@ -72,6 +74,15 @@ const DEFAULT_CENTER = { lat: 53.1435, lng: 8.2146 }; // Oldenburg
 
 export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [rgEmail, setRgEmail] = useState('');
+  const [rgPassword, setRgPassword] = useState('');
+  const [rgToken, setRgToken] = useState(() => getAuthToken());
+  const [rgAuthMsg, setRgAuthMsg] = useState<string | null>(null);
+  const loginBackend = useCallback(async () => {
+    const result = await loginAgainstGateway(getGatewayBase(), rgEmail, rgPassword);
+    if (result.ok && result.token) { setRgToken(result.token); setRgPassword(''); setRgAuthMsg('✅ Angemeldet'); }
+    else setRgAuthMsg(`❌ ${result.error ?? 'Anmeldung fehlgeschlagen'}`);
+  }, [rgEmail, rgPassword]);
   const [agentRunning, setAgentRunning] = useState(universalAgent.isRunning());
   const [agentConfig, setAgentConfig] = useState<AgentConfig>(universalAgent.getConfig());
   const [events, setEvents] = useState<AgentEvent[]>([]);
@@ -175,7 +186,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
     }
   }, [refresh]);
 
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<Record<string, string>>({});
 
   // ── Knoten & Muster ──
   const [endpoints, setEndpoints] = useState<EndpointCheck[]>([]);
@@ -239,7 +250,9 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   const manualCheck = useCallback((type: 'in' | 'out') => {
-    checkInLog.checkIn('MANUELL-' + Date.now().toString(36).slice(-4), 'Station Manuell', 'manual');
+    const id = 'MANUELL-' + Date.now().toString(36).slice(-4);
+    if (type === 'out') checkInLog.checkOut(id, 'Station Manuell', 'manual');
+    else checkInLog.checkIn(id, 'Station Manuell', 'manual');
     setCheckins(checkInLog.entries(20));
     setNfcMsg(`✅ Manueller ${type === 'in' ? 'Check-In' : 'Check-Out'} erfasst`);
   }, []);
@@ -254,7 +267,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
       result = await executeAction({ deviceId: device.id, type });
     }
     logTrace.log('action', `${device.icon} ${device.shortName}: ${type} → ${result.detail}`, device.id);
-    setActionMsg(`${device.shortName}: ${result.detail}`);
+    setActionMsg((prev) => ({ ...prev, [device.id]: `${device.shortName}: ${result.detail}` }));
     refresh();
   }, [refresh]);
 
@@ -404,7 +417,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
   const runResend = useCallback(async (device: WhitelistDevice) => {
     const result = await resendLastAction(device.id);
     logTrace.log('action', `${device.icon} ${device.shortName}: Resend → ${result.detail}`, device.id);
-    setActionMsg(`${device.shortName} Resend: ${result.detail}`);
+    setActionMsg((prev) => ({ ...prev, [device.id]: `${device.shortName} Resend: ${result.detail}` }));
     refresh();
   }, [refresh]);
 
@@ -487,6 +500,16 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
 
         {/* ── DASHBOARD ── */}
         {tab === 'dashboard' && (
+          <>
+          <section className="glass-card p-4 mb-4 space-y-2">
+            <div className="text-sm font-bold text-white">Backend-Anmeldung {rgToken ? '· Sitzung aktiv' : '· nicht angemeldet'}</div>
+            {!rgToken ? <div className="flex flex-wrap gap-2">
+              <input aria-label="E-Mail" value={rgEmail} onChange={(e) => setRgEmail(e.target.value)} placeholder="E-Mail" className={`${inputCls} flex-1 min-w-[160px]`} />
+              <input aria-label="Passwort" type="password" value={rgPassword} onChange={(e) => setRgPassword(e.target.value)} placeholder="Passwort" className={`${inputCls} flex-1 min-w-[140px]`} />
+              <button type="button" onClick={() => void loginBackend()} className={btnCls}>Anmelden</button>
+            </div> : <button type="button" onClick={() => { clearAuthToken(); setRgToken(''); setRgAuthMsg('Abgemeldet'); }} className={btnCls}>Abmelden</button>}
+            {rgAuthMsg && <p className="text-xs text-slate-300">{rgAuthMsg}</p>}
+          </section>
           <div className="grid md:grid-cols-2 gap-4">
             <div className="glass-card p-4 space-y-3">
               <div className="text-xs font-black text-white">Agent-Steuerung</div>
@@ -606,6 +629,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
               )}
             </div>
           </div>
+          </>
         )}
 
         {/* ── GALERIE ── */}
@@ -681,7 +705,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
                         <button onClick={() => void runAction(d, 'battery_disconnect')} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">🔋 Batterie trennen</button>
                         <button onClick={() => void runResend(d)} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-slate-300 hover:bg-white/20 transition">📤 Resend (letzte Aktion)</button>
                       </div>
-                      {actionMsg && <div className="mt-2 text-[10px] font-mono text-orange-200">{actionMsg}</div>}
+                      {actionMsg[d.id] && <div className="mt-2 text-[10px] font-mono text-orange-200">{actionMsg[d.id]}</div>}
                     </div>
                   );
                 })}
@@ -947,6 +971,7 @@ export default function RollerGuardPanel({ onClose }: { onClose: () => void }) {
                   <button onClick={() => void runNfcCheck('in')} className="px-3 py-1 rounded-xl text-xs font-bold bg-emerald-700 text-white hover:brightness-110 transition">📥 NFC Check-In</button>
                   <button onClick={() => void runNfcCheck('out')} className="px-3 py-1 rounded-xl text-xs font-bold bg-slate-700 text-white hover:brightness-110 transition">📤 NFC Check-Out</button>
                   <button onClick={() => manualCheck('in')} className="px-3 py-1 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition">✍️ Manuell In</button>
+                  <button onClick={() => manualCheck('out')} className="px-3 py-1 rounded-xl text-xs font-bold bg-white/10 text-slate-200 hover:bg-white/20 transition">✍️ Manuell Out</button>
                 </div>
                 {nfcMsg && <div className="text-[10px] font-mono text-orange-200 mb-2">{nfcMsg}</div>}
                 {checkins.length > 0 && (

@@ -143,7 +143,7 @@ export const ADB_SCRIPTS: Record<string, string> = {
 set -euo pipefail
 ADB="\${ADB:-adb}"
 OUT="\${1:-./adb_backup_$(date +%Y%m%d_%H%M%S)}"
-mkdir -p "$OUT"
+mkdir -p "$OUT/apks" "$OUT/sdcard"
 
 echo "==> [1/4] Gerätestatus prüfen"
 if ! "$ADB" get-state >/dev/null 2>&1; then
@@ -189,8 +189,8 @@ for dir in DCIM Download Documents Pictures Movies Music; do
   "$ADB" pull "/sdcard/$dir" "$OUT/$dir" >/dev/null 2>&1 || \
     echo "Hinweis: /sdcard/$dir nicht vorhanden oder nicht lesbar."
 done
-find "$OUT" -type f -exec md5sum {} + > "$OUT/checksums.md5"
-echo "==> Rescue abgeschlossen: $OUT (rein lesend, kein Bricking-Risiko)"`,
+find "$OUT" -type f -exec sha256sum {} + > "$OUT/checksums.sha256"
+echo "==> Rescue abgeschlossen: $OUT (SHA-256, rein lesend)"`,
   pentest: `#!/usr/bin/env bash
 # DinGelSchwinG – ADB-Sicherheitscheck (Modus B, NUR autorisierte Geräte)
 set -euo pipefail

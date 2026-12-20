@@ -46,7 +46,14 @@ async def main() -> int:
         payload = pyjwt.decode(body.get("token", ""), harness.TEST_SECRET, algorithms=["HS256"])
         check("2. Login OK + JWT sub/role/iat/exp",
               st == 200 and payload.get("sub") == "admin@dingelschwinng.local"
-              and payload.get("role") == "L5" and "iat" in payload and "exp" in payload)
+              and payload.get("role") == "L5" and "iat" in payload and "exp" in payload and bool(payload.get("jti")))
+        st_prem, prem_body = harness.http("POST", "/api/regulation/premises", {"name":"Testgelände","lat":53.0,"lng":13.0,"radiusM":100}, token=body.get("token", ""))
+        st_inside, inside = harness.http("POST", "/api/regulation/verify", {"lat":53.0,"lng":13.0,"accuracyM":5}, token=body.get("token", ""))
+        st_uncertain, _ = harness.http("POST", "/api/regulation/verify", {"lat":53.001,"lng":13.0,"accuracyM":20}, token=body.get("token", ""))
+        check("2b. Regelwerk: Geofence serverseitig und Genauigkeit fail-closed", st_prem == 200 and prem_body.get("ok") and st_inside == 200 and inside.get("ok") and st_uncertain == 403, f"prem={st_prem}:{prem_body} inside={st_inside}:{inside} uncertain={st_uncertain}")
+        st_logout, logout_body = harness.http("POST", "/api/logout", token=body.get("token", ""))
+        st_revoked, _ = harness.http("GET", "/api/me", token=body.get("token", ""))
+        check("2a. Logout widerruft jti sofort", st_logout == 200 and logout_body.get("ok") and st_revoked == 401)
 
         # 3) Login mit falschen Credentials
         st, _ = harness.login("admin@dingelschwinng.local", "falsch")
@@ -82,7 +89,7 @@ async def main() -> int:
         st, _ = harness.http("POST", "/api/webauthn/assert",
                              {"challenge": ch.get("challenge", ""), "action": "client.kick", "response": "x" * 32},
                              token=dev)
-        check("10. WebAuthn assert mit falscher Aktion → 400", st == 400)
+        check("10. WebAuthn assert mit falscher Aktion/Rolle → verweigert", st in (400, 403))
 
         # 11) Assert OK → Grant-Token
         st, ch2 = harness.http("POST", "/api/webauthn/challenge", {"action": "device.delete"}, token=dev)

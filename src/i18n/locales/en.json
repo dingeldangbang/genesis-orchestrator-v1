@@ -2,7 +2,10 @@
   "app": {
     "title": "DinGelSchwinG – Agent Console",
     "offline": "Offline – cached data",
-    "language": "Language"
+    "language": "Language",
+    "logout": "Sign out",
+    "check": "Check",
+    "reload": "Reload app"
   },
   "common": {
     "save": "Save",
@@ -13,5 +16,32 @@
     "delete": "Delete",
     "edit": "Edit",
     "close": "Close"
+  },
+  "nav": {
+    "agent": "Agent",
+    "workshop": "Workshop",
+    "spatial": "3D Space",
+    "fleet": "Fleet",
+    "tracking": "Tracking",
+    "services": "Services"
+  },
+  "health": {
+    "title": "System Check",
+    "checking": "Checking your device…",
+    "allOk": "All set!",
+    "copyReport": "Copy report",
+    "copied": "Copied",
+    "retry": "Check again"
+  },
+  "setup": {
+    "welcome": "Welcome to DinGelSchwinG",
+    "subtitle": "Ready to use in 3 short steps.",
+    "stepLocation": "1. Place",
+    "stepDevice": "2. Device",
+    "stepQuiz": "3. Quiz",
+    "stepStart": "4. Start",
+    "next": "Next",
+    "change": "Change",
+    "startApp": "Verify & start app"
   }
 }

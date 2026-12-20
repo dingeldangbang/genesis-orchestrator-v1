@@ -7,7 +7,7 @@ from typing import Callable
 
 import customtkinter as ctk
 
-from ..utils.script_executor import ScriptExecutor, ScriptResult
+from utils.script_executor import ScriptExecutor, ScriptResult
 
 DESC_PREFIXES = ("\"\"\"", "'''", "# ", "// ")
 

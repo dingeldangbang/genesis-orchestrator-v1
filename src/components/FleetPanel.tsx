@@ -115,7 +115,7 @@ export default function FleetPanel({ onClose }: { onClose: () => void }) {
       const moving = isTokenMoving(adv);
       const interval = advertisingIntervalMs(moving, false);
       setMessage(
-        `✅ Advertising dekoriert: Beschleunigung (${adv.accelX.toFixed(2)}, ${adv.accelY.toFixed(2)}, ${adv.accelZ.toFixed(2)}) g · ` +
+        `✅ Advertising dekodiert: Beschleunigung (${adv.accelX.toFixed(2)}, ${adv.accelY.toFixed(2)}, ${adv.accelZ.toFixed(2)}) g · ` +
           `Batterie ${adv.batteryPercent} % · ${moving ? 'bewegt' : 'ruhig'} → Intervall ${interval} ms`,
       );
       setAdvertBytes(JSON.stringify(adv));

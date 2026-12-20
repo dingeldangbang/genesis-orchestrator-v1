@@ -91,6 +91,7 @@ export default function AgentConsole({ role = 'admin', onClose }: AgentConsolePr
   const [statusText, setStatusText] = useState(engine.summary());
   const [modelStatus, setModelStatus] = useState(engine.backend.describe());
   const [modelProgress, setModelProgress] = useState<number | null>(null);
+  const [modelConfirmOpen, setModelConfirmOpen] = useState(false);
   const [buttons, setButtons] = useState(engine.buttons.map((b) => ({ ...b })));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [modeDraft, setModeDraft] = useState<AgentMode>(engine.mode);
@@ -179,6 +180,7 @@ export default function AgentConsole({ role = 'admin', onClose }: AgentConsolePr
   );
 
   const loadModel = useCallback(async () => {
+    setModelConfirmOpen(false);
     setModelProgress(0);
     setModelStatus('Modell wird geladen…');
     try {
@@ -226,7 +228,7 @@ export default function AgentConsole({ role = 'admin', onClose }: AgentConsolePr
         </span>
 
         <button
-          onClick={loadModel}
+          onClick={() => setModelConfirmOpen(true)}
           disabled={engine.backend.status === 'loading' || engine.backend.isReady()}
           className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-bold border transition disabled:opacity-60 ${
             engine.backend.isReady()
@@ -261,6 +263,16 @@ export default function AgentConsole({ role = 'admin', onClose }: AgentConsolePr
           <X className="w-4 h-4" />
         </button>
       </header>
+
+      {modelConfirmOpen && (
+        <div className="absolute inset-0 z-[60] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="model-download-title">
+          <div className="w-full max-w-md rounded-2xl border border-cyan-500/30 bg-slate-900 p-5 space-y-3">
+            <h3 id="model-download-title" className="font-black text-white">Optionales Modell herunterladen?</h3>
+            <p className="text-sm text-slate-300">Der Download umfasst etwa {MODEL_SIZE_MB} MB und benötigt zusätzlichen Speicher und Arbeitsspeicher. Auf älteren Smartphones kann das Modell langsam sein. Die Agent-Grundfunktionen bleiben auch ohne Download verfügbar.</p>
+            <div className="flex gap-2"><button className="touch-target flex-1 rounded-xl bg-white/10 px-4 py-2 font-bold" onClick={() => setModelConfirmOpen(false)}>Abbrechen</button><button className="touch-target flex-1 rounded-xl bg-cyan-700 px-4 py-2 font-bold" onClick={() => void loadModel()}>Herunterladen</button></div>
+          </div>
+        </div>
+      )}
 
       {/* Einstellungen: Modus + Systemanweisung */}
       {settingsOpen && (
@@ -384,14 +396,14 @@ export default function AgentConsole({ role = 'admin', onClose }: AgentConsolePr
       </div>
 
       {/* 6 Aktionsbuttons */}
-      <div className="px-4 pb-2 grid grid-cols-6 gap-2">
+      <div className="px-3 pb-2 grid grid-cols-3 sm:grid-cols-6 gap-2">
         {buttons.map((b, i) => (
           <button
             key={i}
             onClick={() => actionClick(i)}
             disabled={busy}
             title={b.desc || b.action}
-            className="flex flex-col items-center gap-0.5 py-2 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-xl transition disabled:opacity-40"
+            className="touch-target flex flex-col items-center justify-center gap-0.5 py-2 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs transition disabled:opacity-40"
           >
             <span>{b.label}</span>
             <span className="text-[8px] text-slate-500 font-mono truncate w-full px-1 text-center">{b.action}</span>

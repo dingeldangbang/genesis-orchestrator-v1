@@ -4,10 +4,7 @@ Konkrete Anleitung zum Produktivmachen der Hardware-Pfade, die in der
 README-Checkliste als Platzhalter markiert sind (`cat`-PTY-Bridge, SSH-Key-Pfade,
 `bluetoothctl`-Voraussetzungen, `/dev/ttyACM*`).
 
-> **Scope-Hinweis:** Der eigentliche Server-Code (PTY-Bridge, Scanner, Auth)
-> ist nicht Teil dieses Repos — diese Anleitung beschreibt den produktiven
-> Betrieb gemäß der Architektur in der [README](../README.md) (Ports 5000 /
-> 8765–8767). Dieses Repo enthält die Clients (Web-App/APK, Desktop-Konsole).
+Betrieb gemäß der Architektur in der [README](../README.md): Plattformdienste lauschen standardmäßig auf Ports 5000 und 8765–8767.
 
 ---
 

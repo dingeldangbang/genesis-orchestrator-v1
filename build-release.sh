@@ -1,51 +1,20 @@
-#!/bin/bash
-
-# MoE Agent Chat - Release APK Build Script
-# Creates optimized, signed release APK
-
-set -e
-
-echo "🔨 MoE Agent Chat - Release APK Build"
-echo "======================================"
-echo ""
-
-# Check for keystore
-if [ ! -f "android/app/release.keystore" ]; then
-    echo "⚠️  No signing keystore found!"
-    echo ""
-    echo "📝 To create a signing key:"
-    echo "   keytool -genkey -v -keystore android/app/release.keystore"
-    echo "   -keyalg RSA -keysize 2048 -validity 10000"
-    echo "   -alias moe-agent-key"
-    echo ""
-    echo "Then configure gradle.properties with keystore details."
-    exit 1
-fi
-
-echo "✅ Step 1: Installing dependencies..."
-npm install
-echo ""
-
-echo "✅ Step 2: Building web assets..."
+#!/usr/bin/env bash
+set -euo pipefail
+if [ -f deploy/.env ]; then set -a; . deploy/.env; set +a; fi
+echo "==> [1/4] Tests & Qualitäts-Gates"
+npm ci
+npm run lint
+npm run type-check
+npm test
+echo "==> [2/4] Web-Assets bauen (VITE_API_BASE=${VITE_API_BASE:-<gleich>})"
 npm run build
-echo ""
-
-echo "✅ Step 3: Syncing Capacitor..."
+echo "==> [3/4] Capacitor Android synchronisieren"
 npx cap sync android
-echo ""
-
-echo "✅ Step 4: Building Release APK..."
-npm run android:apk:release
-echo ""
-
-echo "====================================="
-echo "✨ Release Build Complete!"
-echo ""
-echo "📦 Release APK Location:"
-echo "   android/app/build/outputs/apk/release/app-release.apk"
-echo ""
-echo "🔐 Sign APK (if not auto-signed):"
-echo "   jarsigner -verbose -sigalg SHA1withRSA -digestalg SHA1"
-echo "   -keystore android/app/release.keystore"
-echo "   android/app/build/outputs/apk/release/app-release.apk moe-agent-key"
-echo ""
+VERSION="$(node -p "require('./package.json').version")"
+IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+export APP_VERSION="$VERSION"
+export APP_VERSION_CODE="$(( MAJOR * 10000 + MINOR * 100 + PATCH ))"
+echo "==> [4/4] Release-APK & AAB bauen (v${APP_VERSION}, Code ${APP_VERSION_CODE})"
+(cd android && ./gradlew assembleRelease bundleRelease --no-daemon)
+echo '✅ APK: android/app/build/outputs/apk/release/app-release.apk'
+echo '✅ AAB: android/app/build/outputs/bundle/release/app-release.aab'

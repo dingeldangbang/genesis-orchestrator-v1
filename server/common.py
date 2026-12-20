@@ -23,7 +23,9 @@ import jwt
 
 # ────────────────────────── Konfiguration ──────────────────────────
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "")
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+WEBAUTHN_MODE = os.environ.get("WEBAUTHN_MODE", "fido2").strip().lower()
+ALLOW_DEV_MODE = os.environ.get("ALLOW_DEV_MODE", "0") == "1"
 DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "..", "data.db"))
 AUTH_PORT = int(os.environ.get("AUTH_PORT", "5000"))
 PTY_PORT = int(os.environ.get("PTY_PORT", "8765"))
@@ -40,14 +42,7 @@ SSH_KEY_PATH = os.environ.get("SSH_KEY_PATH", os.path.expanduser("~/.ssh/id_ed25
 # (deckungsgleich mit dem Client-Interlock runSafetyInterlockCheck)
 USB_VID_WHITELIST = {0x2341, 0x16C0}
 
-# Dev-Nutzer (Produktion: echte DB + argon2, docs/production-backend.md)
-DEV_USERS = {
-    "admin@dingelschwinng.local": {"password": "admin", "role": "L5", "name": "Admin"},
-    "dev@dingelschwinng.local": {"password": "dev", "role": "L3", "name": "Developer"},
-    "service@dingelschwinng.local": {"password": "service", "role": "L2", "name": "Service"},
-    "operator@dingelschwinng.local": {"password": "operator", "role": "L1", "name": "Operator"},
-    "rate@dingelschwinng.local": {"password": "rate", "role": "L1", "name": "Rate-Test"},
-}
+# Nutzerkonten liegen ausschließlich als argon2-Hashes in SQLite.
 
 ROLE_RANK = {"L0": 0, "L1": 1, "L2": 2, "L3": 3, "L4": 4, "L5": 5}
 
@@ -121,14 +116,16 @@ def create_token(email: str, role: str, ttl: int = 3600) -> str:
         "exp": int(time.time()) + ttl,
         "jti": uuid.uuid4().hex,
     }
-    return jwt.encode(payload, SECRET_KEY or "dev-insecure-key", algorithm="HS256")
+    if len(SECRET_KEY) < 32:
+        raise RuntimeError("SECRET_KEY fehlt oder ist zu kurz (< 32 Zeichen).")
+    return jwt.encode(payload, SECRET_KEY, algorithm="HS256")
 
 
 def verify_token(token: str) -> dict | None:
-    if not token:
+    if not token or len(SECRET_KEY) < 32:
         return None
     try:
-        payload = jwt.decode(token, SECRET_KEY or "dev-insecure-key", algorithms=["HS256"])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
         if payload.get("role") not in ROLE_RANK:
             return None
         return payload
@@ -171,10 +168,40 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+def hash_password(password: str) -> str:
+    from argon2 import PasswordHasher
+    return PasswordHasher().hash(password)
+
+
+def verify_password(password: str, encoded: str) -> bool:
+    from argon2 import PasswordHasher
+    from argon2.exceptions import InvalidHashError, VerifyMismatchError
+    try:
+        return PasswordHasher().verify(encoded, password)
+    except (InvalidHashError, VerifyMismatchError, TypeError):
+        return False
+
+
+def upsert_user(email: str, name: str, role: str, password: str) -> None:
+    if role not in ROLE_RANK or len(password) < 10:
+        raise ValueError("Ungültige Rolle oder Passwort kürzer als 10 Zeichen.")
+    db_exec("INSERT INTO users(email,name,role,password_hash,enabled,created_at) VALUES(?,?,?,?,1,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,password_hash=excluded.password_hash,enabled=1", (email.lower(), name, role, hash_password(password), now_iso()))
+
+
+def get_user(email: str) -> dict | None:
+    rows = db_query("SELECT email,name,role,password_hash,enabled FROM users WHERE email=?", (email.lower(),))
+    return rows[0] if rows else None
+
+
 def init_db() -> None:
     with _db_lock, _connect() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS users (
+                email TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL,
+                password_hash TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS devices (
                 id TEXT PRIMARY KEY, name TEXT, kind TEXT,
                 vid INTEGER, pid INTEGER, mac TEXT,
@@ -198,6 +225,12 @@ def init_db() -> None:
             );
             """
         )
+    email = os.environ.get("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()
+    password = os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", "")
+    if email and password:
+        if len(password) < 10:
+            raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD muss mindestens 10 Zeichen haben.")
+        upsert_user(email, os.environ.get("BOOTSTRAP_ADMIN_NAME", "Admin"), "L5", password)
 
 
 def db_query(sql: str, args: tuple = ()) -> list[dict]:
@@ -270,8 +303,9 @@ def webauthn_challenge(action: str, actor: str) -> dict:
 
 
 def webauthn_assert(challenge: str, action: str, response: str) -> str | None:
-    """Validiert Challenge (frisch, einmalig, passende Aktion) und issuing
-    ein einmaliges Grant-Token (30 s). Ohne valide Assertion: None."""
+    """Nur für explizit freigegebene lokale Tests; niemals FIDO2-Ersatz."""
+    if WEBAUTHN_MODE != "disabled-dev" or not ALLOW_DEV_MODE:
+        return None
     entry = _challenges.pop(challenge, None)
     if entry is None or entry["used"]:
         return None
@@ -288,7 +322,14 @@ def webauthn_assert(challenge: str, action: str, response: str) -> str | None:
     return token
 
 
-def consume_grant(token: str | None, action: str) -> bool:
+def issue_webauthn_grant(actor: str, action: str) -> str:
+    token = secrets.token_urlsafe(32)
+    _grants[token] = {"action": action, "actor": actor, "ts": time.time(), "used": False}
+    audit(actor, "L?", "webauthn.assert", target=action, detail="FIDO2 grant issued")
+    return token
+
+
+def consume_grant(token: str | None, action: str, actor: str | None = None) -> bool:
     if not token:
         return False
     entry = _grants.get(token)
@@ -296,7 +337,7 @@ def consume_grant(token: str | None, action: str) -> bool:
         return False
     if time.time() - entry["ts"] > 30:
         return False
-    if entry["action"] != action:
+    if entry["action"] != action or (actor is not None and entry.get("actor") != actor):
         return False
     entry["used"] = True
     return True

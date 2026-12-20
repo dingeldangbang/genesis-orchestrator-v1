@@ -46,6 +46,7 @@ class ScriptExecutor:
         self.timeout = timeout
         self.scripts_dir = scripts_dir or SCRIPTS_DIR
         self._running: dict[int, subprocess.Popen] = {}
+        self._lock = threading.Lock()
 
     # ------------------------------------------------------------------
     def list_scripts(self) -> list[str]:
@@ -108,22 +109,34 @@ class ScriptExecutor:
         except OSError as exc:
             return ScriptResult(False, "", f"Kann Skript nicht starten: {exc}", 0.0, name, 0, started)
 
-        self._running[proc.pid] = proc
+        with self._lock:
+            self._running[proc.pid] = proc
         try:
             out, err = proc.communicate(timeout=timeout or self.timeout)
         except subprocess.TimeoutExpired:
-            proc.kill()
-            out, err = proc.communicate()
-            self._running.pop(proc.pid, None)
+            proc.terminate()
+            try:
+                out, err = proc.communicate(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                out, err = proc.communicate()
             return ScriptResult(False, out, f"Timeout nach {(timeout or self.timeout):.0f}s überschritten.\n{err}", time.monotonic() - t0, name, proc.pid, started)
-        self._running.pop(proc.pid, None)
+        finally:
+            with self._lock:
+                self._running.pop(proc.pid, None)
 
         return ScriptResult(proc.returncode == 0, out, err if proc.returncode != 0 else "", time.monotonic() - t0, name, proc.pid, started)
 
-    def stop_all(self) -> None:
-        for proc in list(self._running.values()):
+    def stop_all(self, grace_s: float = 3.0) -> None:
+        with self._lock:
+            procs = list(self._running.values())
+        for proc in procs:
             try:
                 proc.terminate()
-            except Exception:
+                try:
+                    proc.wait(timeout=grace_s)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2.0)
+            except (OSError, subprocess.SubprocessError):
                 pass
-        self._running.clear()

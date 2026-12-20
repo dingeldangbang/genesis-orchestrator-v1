@@ -13,16 +13,31 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from flask import Flask, g, jsonify, request  # noqa: E402
 
+from token_revocation import init_revocation_table, is_revoked, revoke_token  # noqa: E402
+from regulation_api import init_regulation_tables, regulation_bp  # noqa: E402
+
+from webauthn_service import (  # noqa: E402
+    authenticate_begin as fido2_authenticate_begin,
+    authenticate_complete as fido2_authenticate_complete,
+    list_credentials as fido2_list_credentials,
+    register_begin as fido2_register_begin,
+    register_complete as fido2_register_complete,
+)
+
 from common import (  # noqa: E402
     AUTH_PORT,
+    WEBAUTHN_MODE,
+    ALLOW_DEV_MODE,
+    issue_webauthn_grant,
     CRITICAL_ACTIONS,
-    DEV_USERS,
     SECRET_KEY,
     consume_grant,
     create_token,
     db_exec,
     db_query,
     gen_id,
+    get_user,
+    verify_password,
     now_iso,
     rate_limit,
     role_allows,
@@ -34,6 +49,7 @@ from common import (  # noqa: E402
 )
 
 app = Flask(__name__)
+app.register_blueprint(regulation_bp)
 
 
 # ────────────────────────── Helpers ──────────────────────────
@@ -46,6 +62,9 @@ def _auth():
         return
     token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
     payload = verify_token(token)
+    if payload is not None and is_revoked(payload.get("jti")):
+        audit(payload.get("sub", "anon"), payload.get("role", "L0"), "auth.denied", target=path, detail="revoked token")
+        return jsonify(error="TOKEN_REVOKED"), 401
     if payload is None:
         audit("anon", "L0", "auth.denied", target=path, detail="invalid/missing token")
         return jsonify(error="UNAUTHORIZED"), 401
@@ -60,7 +79,7 @@ def _forbid(action: str):
 def _critical_check(action: str):
     """WebAuthn-Grant-Token für kritische Aktionen (Replay-geschützt)."""
     grant = request.headers.get("X-WebAuthn-Token", "").strip()
-    if not consume_grant(grant, action):
+    if not consume_grant(grant, action, g.user["sub"]):
         audit(g.user["sub"], g.user["role"], "webauthn.denied", target=action, detail="missing/invalid grant")
         return jsonify(error="WEBAUTHN_REQUIRED", challenge_action=action), 403
     return None
@@ -78,17 +97,15 @@ def login():
     if rate_limit(f"login:{client_ip}:{email}"):
         audit(email, "L0", "login.rate_limited", target=client_ip)
         return jsonify(error="RATE_LIMITED"), 429
-    user = DEV_USERS.get(email)
-    if user is None or user["password"] != password:
+    user = get_user(email)
+    if user is None or not user["enabled"] or not verify_password(password, user["password_hash"]):
         audit(email, "L0", "login.failed", target=client_ip)
         return jsonify(error="BAD_CREDENTIALS"), 401
 
     token = create_token(email, user["role"])
     audit(email, user["role"], "login.ok", target=client_ip)
-    return jsonify(
-        token=token,
-        user={"email": email, "name": user["name"], "role": user["role"]},
-    ), 200
+    decoded = verify_token(token)
+    return jsonify(token=token, user={"email": email, "name": user["name"], "role": user["role"]}, expires_at=decoded.get("exp") if decoded else None), 200
 
 
 @app.get("/api/health")
@@ -99,6 +116,12 @@ def health():
 @app.get("/api/me")
 def me():
     return jsonify(user={"email": g.user["sub"], "role": g.user["role"]})
+
+
+@app.post("/api/logout")
+def logout():
+    revoke_token(str(g.user.get("jti", "")), float(g.user.get("exp", 0)), g.user["sub"], g.user["role"])
+    return jsonify(ok=True), 200
 
 
 # ────────────────────────── Devices ──────────────────────────
@@ -230,32 +253,76 @@ def kick_client(client_id: str):
 
 # ────────────────────────── WebAuthn ──────────────────────────
 
+@app.get("/api/webauthn/credentials")
+def webauthn_credentials():
+    try:
+        return jsonify(credentials=fido2_list_credentials(g.user["sub"])), 200
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error="WEBAUTHN_CREDENTIALS_FAILED", message=str(exc)), 400
+
+
+@app.post("/api/webauthn/register/begin")
+def webauthn_register_begin():
+    if WEBAUTHN_MODE != "fido2":
+        return jsonify(error="FIDO2_DISABLED"), 409
+    try:
+        user = db_query("SELECT name FROM users WHERE email=?", (g.user["sub"],))
+        display_name = user[0]["name"] if user else g.user["sub"]
+        return jsonify(fido2_register_begin(g.user["sub"], display_name, g.user["role"])), 200
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error="WEBAUTHN_REGISTER_BEGIN_FAILED", message=str(exc)), 400
+
+
+@app.post("/api/webauthn/register/complete")
+def webauthn_register_complete():
+    if WEBAUTHN_MODE != "fido2":
+        return jsonify(error="FIDO2_DISABLED"), 409
+    data = request.get_json(silent=True) or {}
+    try:
+        result = fido2_register_complete(g.user["sub"], g.user["role"], str(data.get("stateId", "")), data.get("credential", {}))
+        return jsonify(result), 200
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error="WEBAUTHN_REGISTER_FAILED", message=str(exc)), 400
+
+
 @app.post("/api/webauthn/challenge")
 def challenge():
     data = request.get_json(silent=True) or {}
-    action = data.get("action", "")
+    action = str(data.get("action", ""))
     if action not in CRITICAL_ACTIONS:
         return jsonify(error="NOT_CRITICAL", actions=sorted(CRITICAL_ACTIONS)), 400
+    if not role_allows(g.user["role"], action):
+        return _forbid(action)
     try:
-        result = webauthn_challenge(action, g.user["sub"])
-        return jsonify(result)
-    except ValueError as e:
-        return jsonify(error=str(e)), 400
+        if WEBAUTHN_MODE == "fido2":
+            return jsonify(fido2_authenticate_begin(g.user["sub"], action, g.user["role"])), 200
+        if WEBAUTHN_MODE == "disabled-dev" and ALLOW_DEV_MODE:
+            return jsonify(webauthn_challenge(action, g.user["sub"])), 200
+        return jsonify(error="WEBAUTHN_NOT_CONFIGURED"), 503
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error="WEBAUTHN_CHALLENGE_FAILED", message=str(exc)), 400
 
 
 @app.post("/api/webauthn/assert")
 def assert_endpoint():
     data = request.get_json(silent=True) or {}
-    token = webauthn_assert(
-        data.get("challenge", ""),
-        data.get("action", ""),
-        str(data.get("response", "")),
-    )
-    if token is None:
-        audit(g.user["sub"], g.user["role"], "webauthn.assert_failed",
-              target=data.get("action", ""), detail="invalid challenge/response")
-        return jsonify(error="ASSERT_FAILED"), 400
-    return jsonify(token=token, expires_in=30)
+    action = str(data.get("action", ""))
+    if action not in CRITICAL_ACTIONS or not role_allows(g.user["role"], action):
+        return _forbid(action)
+    try:
+        if WEBAUTHN_MODE == "fido2":
+            fido2_authenticate_complete(g.user["sub"], action, g.user["role"], str(data.get("stateId", "")), data.get("credential", {}))
+            token = issue_webauthn_grant(g.user["sub"], action)
+        elif WEBAUTHN_MODE == "disabled-dev" and ALLOW_DEV_MODE:
+            token = webauthn_assert(str(data.get("challenge", "")), action, str(data.get("response", "")))
+        else:
+            token = None
+        if not token:
+            raise ValueError("ASSERTION_FAILED")
+        return jsonify(token=token, grant=token, expires_in=30), 200
+    except Exception as exc:  # noqa: BLE001
+        audit(g.user["sub"], g.user["role"], "webauthn.assert_failed", target=action, detail=type(exc).__name__)
+        return jsonify(error="WEBAUTHN_ASSERT_FAILED", message=str(exc)), 400
 
 
 # ────────────────────────── Audit ──────────────────────────
@@ -269,8 +336,14 @@ def list_audit():
 
 
 if __name__ == "__main__":
-    if not SECRET_KEY:
-        print("FEHLEND: SECRET_KEY setzen (openssl rand -hex 32) – starte trotzdem im Dev-Modus", file=sys.stderr)
+    if len(SECRET_KEY) < 32:
+        raise RuntimeError("SECRET_KEY fehlt oder ist zu kurz (< 32 Zeichen).")
+    if WEBAUTHN_MODE not in ("fido2", "disabled-dev"):
+        raise RuntimeError("WEBAUTHN_MODE muss fido2 oder disabled-dev sein.")
+    if WEBAUTHN_MODE == "disabled-dev" and not ALLOW_DEV_MODE:
+        raise RuntimeError("disabled-dev erfordert ALLOW_DEV_MODE=1.")
     init_db()
-    print(f"Auth-Service auf :{AUTH_PORT}")
+    init_revocation_table()
+    init_regulation_tables()
+    print(f"Auth-Service auf :{AUTH_PORT} (WEBAUTHN_MODE={WEBAUTHN_MODE})")
     app.run(host="0.0.0.0", port=AUTH_PORT, debug=False)

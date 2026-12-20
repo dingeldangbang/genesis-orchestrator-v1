@@ -9,6 +9,7 @@
 
 import { comprehensiveSearch, ComprehensiveSearchResult, SearchTarget } from './search';
 import { recursiveLearner } from './learning';
+import { longTermMemory } from './engine';
 import { logTrace } from './logtrace';
 import { patternLearner } from './patterns';
 import { whitelistStore, WhitelistDevice } from './whitelist';
@@ -197,6 +198,7 @@ export class UniversalAgent {
 
       // Zeitmuster-Lernen (Level 2): echte Sichtung aufzeichnen
       patternLearner.record(device.id, result.found, result.sourcesChecked.slice(0, 3).join('+') || 'quellen');
+      longTermMemory.updateFromSearch(device.id, result);
 
       if (result.found && result.bestLocation) {
         this.lastDetection = Date.now();

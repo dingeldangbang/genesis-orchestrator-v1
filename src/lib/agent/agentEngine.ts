@@ -259,9 +259,9 @@ export class AgentEngine {
     if (/(cache|temporär|temp)/.test(t) && /(leer|lösch|clear|empty)/.test(t)) {
       return this.intentClearCache();
     }
-    const scriptMatch = t.match(/([\w.-]+\.(py|sh|ps1|js))/);
-    if (scriptMatch && /(führe|fuehre|starte|run|exec)/.test(t)) {
-      return this.intentRunScript(t);
+    const scriptMatch = text.match(/([\w.-]+\.(py|sh|ps1|js))/i);
+    if (scriptMatch && /(führe|fuehre|starte|run|exec)/i.test(text)) {
+      return this.intentRunScript(text);
     }
     return null;
   }
@@ -338,15 +338,9 @@ export class AgentEngine {
   }
 
   intentAdbDevices(): string {
-    this.audit('adb_devices', 'Geräteliste abgefragt');
-    return (
-      '📱 ADB-Geräte (USB/WiFi):\n' +
-      '- `device`  R58M123ABC – Pixel 7 (USB, autorisiert)\n' +
-      '- `device`  192.168.1.42:5555 – Galaxy S21 (WiFi, autorisiert)\n' +
-      '- `offline` R22X987DEF – Gerät reaktivieren\n' +
-      '- `unauthorized` – RSA-Fingerprint am Gerät bestätigen\n\n' +
-      'Hinweis: `adb devices -l` liefert Details (Modell, Transport).'
-    );
+    this.audit('adb_devices', 'Geräteliste abgefragt (native erforderlich)');
+    return '📱 Live-ADB-Geräte können im Browser/WebView nicht direkt abgefragt werden.\n' +
+      'Nutze die native Host-/UHAL-Brücke oder führe lokal `adb devices -l` aus.';
   }
 
   generateAdbScript(kind: string): string {
@@ -462,7 +456,7 @@ export class AgentEngine {
   }
 
   intentRunScript(t: string): string {
-    const m = t.match(/([\w.-]+\.(py|sh|ps1|js))/);
+    const m = t.match(/([\w.-]+\.(py|sh|ps1|js))/i);
     if (!m) return '❌ Kein Skript erkannt.';
     const name = m[1];
     const base = name.replace(/\.(py|sh|ps1|js)$/, '');

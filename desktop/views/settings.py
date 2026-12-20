@@ -6,8 +6,9 @@ from typing import Callable
 
 import customtkinter as ctk
 
-from ..utils.agent import Agent
-from ..utils.config import save_config
+from utils.agent import Agent, MODE_LABELS
+from utils.config import save_config
+from utils.skill_loader import SYSTEM_INSTRUCTION_PATHS, load_skills
 
 ENGINES = ["auto", "none", "llamacpp", "ollama", "openai"]
 ENGINE_LABELS = {
@@ -52,7 +53,6 @@ class SettingsView(ctk.CTkFrame):
         mode_row.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(mode_row, text="Modus:", font=ctk.CTkFont(size=13, weight="bold")).pack(side="left", padx=4)
 
-        from ..utils.agent import MODE_LABELS
         self.mode_menu = ctk.CTkOptionMenu(
             mode_row, values=list(MODE_LABELS.values()),
             command=lambda _v: self._on_mode_change())
@@ -93,8 +93,6 @@ class SettingsView(ctk.CTkFrame):
 
     def _restore_default(self) -> None:
         """Setzt die Anweisung des aktiven Modus auf den mitgelieferten Standard zurück."""
-        from ..utils.skill_loader import SYSTEM_INSTRUCTION_PATHS
-        import shutil
         mode = self.agent.mode
         src = SYSTEM_INSTRUCTION_PATHS.get(mode)
         if src and os.path.isfile(src):
@@ -107,7 +105,6 @@ class SettingsView(ctk.CTkFrame):
         self._flash(self.agent.save_instruction(default_text))
 
     def _reload_skills(self) -> None:
-        from ..utils.skill_loader import load_skills
         self.agent.skills = load_skills(self.agent.mode)
         self._flash(f"{self.agent.mode_label()}: skillz.md neu geladen "
                     f"({len(self.agent.skills)} Skills) ✓")

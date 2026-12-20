@@ -33,45 +33,52 @@ ROLES = ["admin", "service", "user"]
 # Login
 # --------------------------------------------------------------------------
 class LoginDialog(ctk.CTkToplevel):
-    """Einfacher Login: Name + Rolle (RBAC für Aktionen wie Löschen)."""
+    """Passwort-Login gegen Plattform-API oder ausdrücklich eingeschränkter Offline-Start."""
+    ROLE_MAP = {"L5": "admin", "L4": "admin", "L3": "service", "L2": "service", "L1": "user", "L0": "user"}
 
     def __init__(self, master, on_login) -> None:
         super().__init__(master)
         self.on_login = on_login
-        self.title("Login – DinGelSchwinG")
-        self.geometry("360x320")
+        self.cfg = load_config()
+        self.backend_url = str(self.cfg.get("backend_url", "http://127.0.0.1:5000"))
+        self.title("Anmeldung – DinGelSchwinG")
+        self.geometry("390x360")
         self.resizable(False, False)
         self.transient(master)
-
-        ctk.CTkLabel(self, text="🔐 DinGelSchwinG", font=ctk.CTkFont(size=22, weight="bold")).pack(pady=(24, 2))
-        ctk.CTkLabel(self, text="Agent Console – Anmeldung", text_color="#94a3b8").pack(pady=(0, 16))
-
-        self.name_entry = ctk.CTkEntry(self, placeholder_text="Benutzername")
-        self.name_entry.pack(fill="x", padx=30, pady=6)
-
-        self.role_menu = ctk.CTkOptionMenu(self, values=ROLES)
-        self.role_menu.set("admin")
-        self.role_menu.pack(fill="x", padx=30, pady=6)
-
-        self.error_label = ctk.CTkLabel(self, text="", text_color="#f87171")
+        ctk.CTkLabel(self, text="🔐 DinGelSchwinG", font=ctk.CTkFont(size=22, weight="bold")).pack(pady=(22, 4))
+        ctk.CTkLabel(self, text=f"Backend: {self.backend_url}", text_color="#94a3b8").pack(pady=(0, 12))
+        self.email_entry = ctk.CTkEntry(self, placeholder_text="E-Mail-Adresse")
+        self.email_entry.pack(fill="x", padx=28, pady=6)
+        self.password_entry = ctk.CTkEntry(self, placeholder_text="Passwort", show="*")
+        self.password_entry.pack(fill="x", padx=28, pady=6)
+        self.error_label = ctk.CTkLabel(self, text="", text_color="#f87171", wraplength=320)
         self.error_label.pack(pady=4)
+        ctk.CTkButton(self, text="Anmelden (Server)", command=self._login_server).pack(fill="x", padx=28, pady=(8, 4))
+        ctk.CTkButton(self, text="Offline starten (Rolle: user)", fg_color="#334155", command=self._login_offline).pack(fill="x", padx=28, pady=4)
+        self.bind("<Return>", lambda _e: self._login_server())
+        self.email_entry.focus_set()
 
-        ctk.CTkButton(self, text="Login", command=self._login).pack(fill="x", padx=30, pady=10)
-        self.bind("<Return>", lambda _e: self._login())
-        self.name_entry.focus_set()
+    def _login_server(self) -> None:
+        email, password = self.email_entry.get().strip(), self.password_entry.get()
+        if not email or not password:
+            self.error_label.configure(text="E-Mail und Passwort sind erforderlich.")
+            return
+        try:
+            APIClient.configure(self.backend_url)
+            ok, detail = APIClient.login(email, password)
+            if not ok:
+                self.error_label.configure(text=f"Anmeldung fehlgeschlagen: {detail}")
+                return
+            profile = APIClient._safe(APIClient._request, "GET", "/api/me") or {}
+            api_role = str(profile.get("user", {}).get("role", "L1"))
+            self.on_login(email, self.ROLE_MAP.get(api_role, "user"))
+            self.destroy()
+        except Exception as exc:  # noqa: BLE001
+            self.error_label.configure(text=f"Backend nicht erreichbar: {exc}")
 
-    def _login(self) -> None:
-        name = self.name_entry.get().strip()
-        if not name:
-            self.error_label.configure(text="Benutzername erforderlich.")
-            return
-        role = self.role_menu.get()
-        # Lokale Rollenwahl ist keine Backend-Authentifizierung; produktive Authentifizierung
-        # muss über das konfigurierte Backend erfolgen.
-        if role == "admin" and name != "admin":
-            self.error_label.configure(text="Für admin bitte Benutzername 'admin' verwenden.")
-            return
-        self.on_login(name, role)
+    def _login_offline(self) -> None:
+        APIClient.set_token("")
+        self.on_login(self.email_entry.get().strip() or "lokaler-nutzer", "user")
         self.destroy()
 
 

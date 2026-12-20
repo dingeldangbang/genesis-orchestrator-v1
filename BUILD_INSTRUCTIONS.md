@@ -1,4 +1,6 @@
-# MoE Agent Chat - APK Build Instructions
+# DinGelSchwinG – Genesis Orchestrator v1.13.0: APK Build Instructions
+
+For non-technical Android installation, see [INSTALL_LAIEN.md](INSTALL_LAIEN.md).
 
 ## Prerequisites
 
@@ -289,7 +291,7 @@ For issues or feature requests:
 1. Check troubleshooting section above
 2. Review Capacitor docs: https://capacitorjs.com/
 3. Check Android documentation: https://developer.android.com/
-4. Open GitHub issue: https://github.com/dang88bang-pixel/DinGelSchwinG/issues
+4. Open GitHub issue: https://github.com/dingeldangbang/genesis-orchestrator-v1/issues
 
 ---
 

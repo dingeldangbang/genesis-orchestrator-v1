@@ -234,6 +234,7 @@ export class SpatialStore {
   removeVoxel(sessionId: string, voxelId: number): boolean {
     const voxels = this.listVoxels(sessionId).filter((v) => v.id !== voxelId);
     writeJSON(`voxels.${sessionId}`, voxels);
+    this.touchSession(sessionId);
     return true;
   }
 
@@ -312,7 +313,13 @@ export class SpatialStore {
         detail: `Datenverlust erkannt: ${latest.voxelCount - voxels.length} Voxel fehlen seit letztem Checkpoint.`,
       };
     }
-    return { ok: true, detail: `Integrität geprüft (${voxels.length} Voxel, Checksumme vorhanden).` };
+    if (voxels.length === latest.voxelCount) {
+      const currentChecksum = await sha256Hex(JSON.stringify(voxels));
+      if (currentChecksum !== latest.checksum) {
+        return { ok: false, detail: 'Integritätsfehler: Voxel-Inhalt weicht vom SHA-256-Checkpoint ab.' };
+      }
+    }
+    return { ok: true, detail: `Integrität verifiziert (${voxels.length} Voxel).` };
   }
 
   // ── Audit ──

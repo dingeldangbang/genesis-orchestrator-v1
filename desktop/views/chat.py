@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import tkinter as tk
+import re
+import threading
 from tkinter import filedialog
 
 import customtkinter as ctk
 
-from ..utils.agent import Agent
+from utils.agent import Agent
 
 BUBBLE_COLORS = {
     "user": ("#1e3a8a", "#dbeafe"),    # (bg, fg)
@@ -113,8 +115,7 @@ class ChatView(ctk.CTkFrame):
         self._scroll_to_bottom()
 
     def _make_text_widget(self, master, text: str) -> tk.Text:
-        fg = BUBBLE_COLORS.get("system", {})  # placeholder
-        # Farbe je Sender wird vom Bubble-Frame geerbt – wir wählen kontrastreich:
+                # Farbe je Sender wird vom Bubble-Frame geerbt – wir wählen kontrastreich:
         bg = master.cget("fg_color")
         fg_color = "#e2e8f0"
         if bg == BUBBLE_COLORS["user"][0]:
@@ -159,7 +160,7 @@ class ChatView(ctk.CTkFrame):
     def _insert_inline(widget: tk.Text, line: str) -> None:
         pattern = r"(\*\*.+?\*\*|\*.+?\*|`.+?`)"
         pos = 0
-        for match in __import__("re").finditer(pattern, line):
+        for match in re.finditer(pattern, line):
             if match.start() > pos:
                 widget.insert("end", line[pos:match.start()])
             token = match.group(0)

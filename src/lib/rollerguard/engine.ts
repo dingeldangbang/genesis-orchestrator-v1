@@ -293,8 +293,13 @@ export class TwoFactorAction {
   readonly timeoutMs = 60_000;
 
   request(actionLabel: string): PendingAction {
-    const actionId = `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+      throw new Error('Kryptografischer Zufallsgenerator nicht verfügbar (crypto.getRandomValues).');
+    }
+    const buf = new Uint32Array(2);
+    globalThis.crypto.getRandomValues(buf);
+    const actionId = `act_${Date.now().toString(36)}_${buf[0].toString(36)}`;
+    const code = String(100000 + (buf[0] % 900000));
     const entry: PendingAction = {
       actionId,
       actionLabel,
@@ -347,7 +352,6 @@ export interface QualityEvaluation {
 /** Bewertet ein echtes Suchergebnis (Heuristik auf realen Daten). */
 export function evaluateQuality(result: ComprehensiveSearchResult): QualityEvaluation {
   const checkedReal = result.sourcesChecked.length;
-  const totalSources = ROLLERGUARD_SOURCES.length;
   const foundResults = result.allSources.filter(
     (r) => r.found && result.sourcesChecked.includes(r.sourceId),
   );
@@ -365,7 +369,7 @@ export function evaluateQuality(result: ComprehensiveSearchResult): QualityEvalu
         : 0.6;
   }
 
-  const coverage = totalSources > 0 ? checkedReal / totalSources : 0;
+  const coverage = Math.min(1, checkedReal / 3);
   const agreement = foundResults.length === 0 ? 0.3 : foundResults.length === 1 ? 0.6 : 1;
 
   let recency = 0.3;

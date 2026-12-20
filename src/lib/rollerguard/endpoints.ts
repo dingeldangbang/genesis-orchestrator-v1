@@ -9,6 +9,9 @@
  * Netz/Antwort gibt es einen Fehlerstatus.
  */
 
+import { getBackendBase } from '../../config/rollerguardBackend';
+import { backendIpGeo } from './backendClient';
+
 export interface EndpointCheck {
   id: string;
   name: string;
@@ -84,33 +87,23 @@ export interface IpGeoResult {
  * Liefert die ungefähre Position des aktuellen Netz-Ausgangspunkts.
  */
 export async function ipGeolocate(timeoutMs = 8000): Promise<IpGeoResult> {
+  const isHttps = typeof window !== 'undefined' && window.location?.protocol === 'https:';
+  if (isHttps) {
+    const base = getBackendBase();
+    if (base) return backendIpGeo(base, timeoutMs);
+    return { ok: false, error: 'ip-api.com ist im HTTPS-Modus nicht sicher erreichbar – bitte Backend-Gateway konfigurieren.' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const resp = await fetch('http://ip-api.com/json/?fields=status,lat,lon,city,country,isp,query', {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timer);
-    if (!resp.ok) {
-      return { ok: false, error: `HTTP ${resp.status}` };
-    }
+    const resp = await fetch('http://ip-api.com/json/?fields=status,lat,lon,city,country,isp,query', { signal: controller.signal, cache: 'no-store' });
+    if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}` };
     const data = await resp.json();
-    if (data.status !== 'success') {
-      return { ok: false, error: data.message || 'ip-api meldet Fehler' };
-    }
-    return {
-      ok: true,
-      lat: data.lat,
-      lon: data.lon,
-      city: data.city,
-      country: data.country,
-      isp: data.isp,
-      query: data.query,
-    };
+    if (data.status !== 'success') return { ok: false, error: data.message || 'ip-api meldet Fehler' };
+    return { ok: true, lat: data.lat, lon: data.lon, city: data.city, country: data.country, isp: data.isp, query: data.query };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  } finally { clearTimeout(timer); }
 }
 
 export interface OuiResult {

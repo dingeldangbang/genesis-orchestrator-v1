@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import customtkinter as ctk
 
-from ..utils.status_manager import StatusManager
+from utils.status_manager import StatusManager
 
 
 class DashboardView(ctk.CTkFrame):

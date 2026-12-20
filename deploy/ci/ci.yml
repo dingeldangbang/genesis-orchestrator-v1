@@ -38,6 +38,9 @@ jobs:
       - name: Unit tests (Vitest)
         run: npm test
 
+      - name: Production build
+        run: npm run build
+
   server-tests:
     name: Plattform-Backend (suite · stress · chain)
     runs-on: ubuntu-latest
@@ -132,7 +135,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Docker Compose-Dateien validieren
+        env:
+          SECRET_KEY: ci-dummy-secret-key-min-32-characters-long
+          GRAFANA_ADMIN_PASSWORD: ci-dummy-grafana-password
         run: |
+          touch deploy/monitoring/alertmanager/slack_webhook_url
+          trap 'rm -f deploy/monitoring/alertmanager/slack_webhook_url' EXIT
           docker compose -f docker-compose.yml config -q
           docker compose -f deploy/monitoring/docker-compose.monitoring.yml config -q
           docker compose -f rollerguard-backend/docker-compose.yml config -q

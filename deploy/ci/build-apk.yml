@@ -62,6 +62,10 @@ jobs:
         if: env.SKIP != 'true'
         uses: android-actions/setup-android@v3
 
+      - name: Install Android API 36
+        if: env.SKIP != 'true'
+        run: yes | sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
       - name: Install dependencies
         if: env.SKIP != 'true'
         run: npm ci
@@ -80,6 +84,8 @@ jobs:
 
       - name: Build web assets
         if: env.SKIP != 'true'
+        env:
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
         run: npm run build
 
       - name: Sync Capacitor
@@ -147,23 +153,21 @@ jobs:
         if: env.SKIP != 'true'
         run: cd android && ./gradlew bundleRelease --no-daemon
 
-      - name: Smoke-Test (apksigner verify + aapt badging)
+      - name: Smoke-Test (Signatur, targetSdk 36, 16-KB-Alignment)
         if: env.SKIP != 'true'
         run: |
-          set -e
-          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort | tail -1)"
-          echo "Build-Tools: $BT"
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
           EXPECTED_PKG="$(node -p "require('./capacitor.config.json').appId")"
           for apk in android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/release/app-release.apk; do
-            [ -f "$apk" ] || { echo "❌ FEHLT: $apk"; exit 1; }
+            [ -f "$apk" ] || { echo "Missing APK: $apk"; exit 1; }
             "$BT/apksigner" verify "$apk"
-            echo "✅ Signatur OK: $apk"
-            "$BT/aapt" dump badging "$apk" | head -2
           done
-          BADGED="$("$BT/aapt" dump badging android/app/build/outputs/apk/release/app-release.apk | head -1)"
-          echo "$BADGED" | grep -q "package: name='$EXPECTED_PKG'" \
-            || { echo "❌ Paketname falsch (erwartet $EXPECTED_PKG): $BADGED"; exit 1; }
-          echo "✅ Paketname OK: $EXPECTED_PKG (Version ${APP_VERSION})"
+          RELEASE_APK=android/app/build/outputs/apk/release/app-release.apk
+          BADGING="$("$BT/aapt" dump badging "$RELEASE_APK")"
+          printf '%s\n' "$BADGING" | head -1 | grep -Fq "package: name='$EXPECTED_PKG'"
+          printf '%s\n' "$BADGING" | grep -Fq "targetSdkVersion:'36'"
+          "$BT/zipalign" -v -c -P 16 4 "$RELEASE_APK"
 
       - name: Collect APKs
         if: env.SKIP != 'true'
