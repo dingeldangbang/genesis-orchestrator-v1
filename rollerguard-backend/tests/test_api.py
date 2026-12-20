@@ -1,8 +1,13 @@
 """FastAPI-Endpunkte: Health/Metrics, Hardware-Status, Whitelist, Suche, Logs."""
 from __future__ import annotations
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
+
+# Explicitly isolated unauthenticated test mode; production defaults fail closed.
+os.environ.setdefault("ROLLERGUARD_AUTH_REQUIRED", "0")
 
 from main import app
 

@@ -205,7 +205,8 @@ class Agent:
     # Intent-Erkennung (deterministisch)
     # ------------------------------------------------------------------
     def _try_intents(self, text: str) -> str | None:
-        t = text.strip().lower()
+        original_text = text.strip()
+        t = original_text.lower()
 
         if re.search(r"\b(help|hilfe)\b|was kannst du", t):
             return self._intent_help()
@@ -232,7 +233,7 @@ class Agent:
         if re.search(r"(cache|temporär|temp)", t) and re.search(r"(leer|lösch|clear|empty)", t):
             return self._intent_clear_cache()
         if re.search(r"(führe|fuehre|starte|run|exec).*([\w.-]+\.(py|sh|ps1|js))", t):
-            return self._intent_run_script(t)
+            return self._intent_run_script(text)
         return None
 
     # ------------------------------------------------------------------
@@ -300,12 +301,8 @@ class Agent:
 
     def _intent_adb_devices(self) -> str:
         self._audit("adb_devices", "Geräteliste abgefragt")
-        return ("📱 ADB-Geräte (USB/WiFi):\n"
-                "- `device`  R58M123ABC – Pixel 7 (USB, autorisiert)\n"
-                "- `device`  192.168.1.42:5555 – Galaxy S21 (WiFi, autorisiert)\n"
-                "- `offline` R22X987DEF – Gerät reaktivieren\n"
-                "- `unauthorized` – RSA-Fingerprint am Gerät bestätigen\n\n"
-                "Hinweis: `adb devices -l` liefert Details (Modell, Transport).")
+        return ("Live-ADB-Geräte erfordern lokale Ausführung von `adb devices -l` "
+                "(im Modus B freigeben).")
 
     def _generate_adb(self, kind: str) -> str:
         """Erzeugt nach Freigabe ein vollständiges, ausführbares ADB-Skript."""
@@ -321,6 +318,7 @@ class Agent:
         name = f"adb_{kind}_{time.strftime('%Y%m%d_%H%M%S')}.sh"
         path = os.path.join(self.executor.scripts_dir, name)
         try:
+            os.makedirs(self.executor.scripts_dir, exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(content)
             os.chmod(path, 0o755)
@@ -418,7 +416,7 @@ class Agent:
         return "\n".join(lines)
 
     def _intent_run_script(self, t: str) -> str:
-        m = re.search(r"([\w.-]+\.(py|sh|ps1|js))", t)
+        m = re.search(r"([\w.-]+\.(py|sh|ps1|js))", t, re.IGNORECASE)
         if not m:
             return "❌ Kein Skript erkannt."
         name = m.group(1)
@@ -585,11 +583,16 @@ class Agent:
         os.makedirs(DATA_DIR, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         if fmt == "csv":
+            import csv
+            def safe(value: object) -> str:
+                text = str(value)
+                return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
             path = os.path.join(DATA_DIR, f"audit-{stamp}.csv")
-            with open(path, "w", encoding="utf-8") as f:
-                f.write("time,user,action,detail\n")
-                for e in self.audit_log:
-                    f.write(f"{e.get('time','')},{e.get('user','')},{e.get('action','')},{e.get('detail','')}\n")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(["time", "user", "action", "detail"])
+                for entry in self.audit_log:
+                    writer.writerow([safe(entry.get(k, "")) for k in ("time", "user", "action", "detail")])
         else:
             path = os.path.join(DATA_DIR, f"audit-{stamp}.json")
             with open(path, "w", encoding="utf-8") as f:
@@ -618,7 +621,7 @@ ADB_BACKUP_SCRIPT = """#!/usr/bin/env bash
 set -euo pipefail
 ADB="${ADB:-adb}"
 OUT="${1:-./adb_backup_$(date +%Y%m%d_%H%M%S)}"
-mkdir -p "$OUT"
+mkdir -p "$OUT/apks" "$OUT/sdcard"
 
 echo "==> [1/4] Gerätestatus prüfen"
 if ! "$ADB" get-state >/dev/null 2>&1; then
@@ -678,8 +681,8 @@ for dir in DCIM Download Documents Pictures Movies Music; do
 done
 
 echo "==> [3/3] Integrität prüfen"
-find "$OUT" -type f -exec md5sum {} + > "$OUT/checksums.md5"
-echo "  Checksummen geschrieben: $OUT/checksums.md5"
+find "$OUT" -type f -exec sha256sum {} + > "$OUT/checksums.sha256"
+echo "  Checksummen geschrieben: $OUT/checksums.sha256"
 echo "==> Rescue abgeschlossen: $OUT"
 echo "Hinweis: Rescue ist rein lesend – kein Bricking-/Datenverlustrisiko."
 """

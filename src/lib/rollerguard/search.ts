@@ -8,6 +8,7 @@
  */
 
 import { ROLLERGUARD_SOURCES, detectSourceAvailability } from './sources';
+import { recursiveLearner } from './learning';
 
 export interface SourceResult {
   sourceId: string;
@@ -180,7 +181,7 @@ export async function comprehensiveSearch(target: SearchTarget): Promise<Compreh
     });
   }
 
-  const best = selectBestResult(results);
+  const best = selectBestResult(results, recursiveLearner.weightMap());
   return {
     targetId: target.id,
     found: best !== null,

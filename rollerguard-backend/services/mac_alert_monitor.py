@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import os
+import ssl
 import time
 from typing import Any, Dict, Optional
 
@@ -69,11 +71,15 @@ def init_db(db_path: str = DB_PATH) -> sqlite3.Connection:
 class MacAlertMonitor:
     """Schreibt echte Knoten-Sichtungen in SQLite, Alerts bei Whitelist-Treffern."""
 
-    def __init__(self, db_path: str = DB_PATH, broker_host: str = "localhost",
-                 broker_port: int = 1883) -> None:
+    def __init__(self, db_path: str = DB_PATH, broker_host: Optional[str] = None,
+                 broker_port: Optional[int] = None) -> None:
         self.conn = init_db(db_path)
-        self.broker_host = broker_host
-        self.broker_port = broker_port
+        self.broker_host = broker_host or os.environ.get("MQTT_HOST", "localhost")
+        self.broker_port = broker_port or int(os.environ.get("MQTT_PORT", "1883"))
+        self.mqtt_tls = os.environ.get("MQTT_TLS", "0") == "1"
+        self.mqtt_ca_file = os.environ.get("MQTT_CA_FILE", "")
+        self.mqtt_username = os.environ.get("MQTT_USERNAME", "")
+        self.mqtt_password = os.environ.get("MQTT_PASSWORD", "")
         self.client: Optional[Any] = None
 
     def whitelist_macs(self) -> set:
@@ -127,8 +133,18 @@ class MacAlertMonitor:
         """Verbindet zum Broker; ohne paho/Broker: ehrlicher Fehler."""
         if mqtt is None:
             raise RuntimeError("paho-mqtt nicht installiert – pip install paho-mqtt")
+        if self.mqtt_tls and not self.mqtt_ca_file:
+            raise RuntimeError("MQTT_TLS=1 requires MQTT_CA_FILE; refusing insecure TLS setup")
+        if bool(self.mqtt_username) != bool(self.mqtt_password):
+            raise RuntimeError("MQTT_USERNAME and MQTT_PASSWORD must be configured together")
+        if self.mqtt_tls and not (self.mqtt_username and self.mqtt_password):
+            raise RuntimeError("Production MQTT TLS requires username/password authentication")
         self.client = mqtt.Client(client_id="rollerguard_mac_alert_monitor")
         self.client.on_message = self._on_message
+        if self.mqtt_username:
+            self.client.username_pw_set(self.mqtt_username, self.mqtt_password)
+        if self.mqtt_tls:
+            self.client.tls_set(ca_certs=self.mqtt_ca_file, cert_reqs=ssl.CERT_REQUIRED, tls_version=ssl.PROTOCOL_TLS_CLIENT)
         self.client.connect(self.broker_host, self.broker_port, keepalive=60)
         self.client.subscribe(SIGHTING_TOPIC)
         self.client.loop_start()

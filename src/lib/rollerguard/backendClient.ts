@@ -66,6 +66,7 @@ export async function backendSearch(
   mac: string,
   base: string = getBackendBase(),
   timeoutMs = 8000,
+  token = '',
 ): Promise<BackendSearchResult> {
   if (!base) return { ok: false, latencyMs: null, error: 'Kein Backend konfiguriert' };
   const start = performance.now();
@@ -74,8 +75,8 @@ export async function backendSearch(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const resp = await fetch(`${base}/api/search`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mac }),
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ device_id: mac }),
       signal: controller.signal,
       cache: 'no-store',
     });
@@ -92,6 +93,19 @@ export async function backendSearch(
       error: e instanceof Error ? e.message : String(e),
     };
   }
+}
+
+export async function backendIpGeo(base: string = getBackendBase(), timeoutMs = 8000): Promise<{ ok: boolean; lat?: number; lon?: number; city?: string; country?: string; isp?: string; query?: string; error?: string }> {
+  if (!base) return { ok: false, error: 'Kein Backend konfiguriert' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(`${base}/api/ip-geo`, { signal: controller.signal, cache: 'no-store' });
+    if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}` };
+    return await resp.json();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  } finally { clearTimeout(timer); }
 }
 
 /** WS-URL für den Agenten-Kanal (leer, wenn nicht konfiguriert). */

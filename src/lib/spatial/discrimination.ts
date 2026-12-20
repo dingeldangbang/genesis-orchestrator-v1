@@ -195,7 +195,8 @@ export function discriminate(input: DiscriminationInput): DiscriminationResult {
   } else {
     evidence.push('Merkmale nicht eindeutig – Ergebnis „unknown"');
   }
-  return { classification: 'unknown', confidence: 0, evidence, persistable: true };
+  // Unknown observations are not persistable: classification uncertainty must fail closed.
+  return { classification: 'unknown', confidence: 0, evidence, persistable: false };
 }
 
 /** Kurzbericht für Audit/UI. */

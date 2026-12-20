@@ -65,10 +65,18 @@ def js_dependency_chain() -> None:
 
     for proj in ("server", "rollerguard-backend"):
         req_path = os.path.join(ROOT, proj, "requirements.txt")
-        reqs = {
-            l.strip().split("/")[0].lower().replace("_", "-")
-            for l in open(req_path) if l.strip() and not l.startswith("#")
-        }
+        if proj == "rollerguard-backend" and os.path.exists(os.path.join(ROOT, proj, "requirements-dev.txt")):
+            req_path = os.path.join(ROOT, proj, "requirements-dev.txt")
+        req_files = [req_path]
+        for line in open(req_path, encoding="utf-8"):
+            if line.strip().startswith("-r "):
+                req_files.append(os.path.join(ROOT, proj, line.strip()[3:]))
+        reqs = set()
+        for file_path in req_files:
+            for line in open(file_path, encoding="utf-8"):
+                value = line.strip()
+                if value and not value.startswith("#") and not value.startswith("-"):
+                    reqs.add(value.split("/")[0].lower().replace("_", "-"))
         imports: set[str] = set()
         for base, _dirs, files in os.walk(os.path.join(ROOT, proj)):
             for f in files:
@@ -86,9 +94,9 @@ def js_dependency_chain() -> None:
                "array", "bisect", "heapq", "numbers", "decimal", "statistics", "ipaddress", "shlex",
                "tkinter", "configparser", "hashlib", "unicodedata", "textwrap", "linecache", "graphlib",
                "tomllib", "zoneinfo", "multiprocessing", "ctypes", "email", "html", "abc", "weakref",
-               "gc", "atexit", "builtins", "__future__", "pprint", "timeit", "codecs", "encodings"}
+               "gc", "atexit", "builtins", "__future__", "pprint", "timeit", "codecs", "encodings", "getpass"}
         third = {i for i in imports if i not in std and not i.startswith(("common", "harness"))
-                 and i not in ("agents", "services", "models", "utils", "views", "app")}
+                 and i not in ("agents", "services", "models", "utils", "views", "app", "webauthn_service", "main")}
         alias = {"websocket": "websocket-client", "paho": "paho-mqtt", "llama_cpp": "llama-cpp-python"}
         for imp in sorted(third):
             pkg_name = alias.get(imp, imp)

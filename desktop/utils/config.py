@@ -17,7 +17,8 @@ DEFAULTS: dict[str, Any] = {
     "base_url": "http://localhost:11434",
     "api_key": "",
     "backend_url": "http://localhost:5000",
-    "ws_url": "ws://localhost:5000/ws/status",
+    # Direct Status-Board endpoint (8767); NGINX exposes /api/ws/status via the gateway.
+    "ws_url": "ws://127.0.0.1:8767/ws/status",
     "poll_interval": 10.0,
     "buttons": [
         {"label": "📎", "action": "attach", "desc": "Skript hochladen"},

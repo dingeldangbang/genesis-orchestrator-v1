@@ -102,24 +102,17 @@ export class Ekf2D {
     this.x[1] += k1 * innY;
     this.x[3] += k3 * innY;
 
-    // P = (I − K·H)·P
+    // P = (I − K·H)·P (symmetrische Aktualisierung für diagonales H)
     const P = this.P;
-    this.P = P.map((row, iRow) =>
-      row.map((v, j) => {
-        let sub = 0;
-        if (j === 0) sub = (iRow === 0 ? k0 : iRow === 2 ? k2 : 0) * P[0][0] + 0;
-        if (j === 1) sub = (iRow === 1 ? k1 : iRow === 3 ? k3 : 0) * P[1][1];
-        return v - sub;
-      }),
-    );
-    // (I−KH) vereinfacht für diagonale H:
-    this.P[0][0] = (1 - k0) * P[0][0];
-    this.P[2][0] = P[2][0] - k2 * P[0][0];
-    this.P[0][2] = this.P[2][0];
-    this.P[1][1] = (1 - k1) * P[1][1];
-    this.P[3][1] = P[3][1] - k3 * P[1][1];
-    this.P[1][3] = this.P[3][1];
-
+    const p00 = P[0][0], p02 = P[0][2], p22 = P[2][2];
+    const p11 = P[1][1], p13 = P[1][3], p33 = P[3][3];
+    const np00 = (1 - k0) * p00;
+    const np02 = (1 - k0) * p02;
+    const np22 = Math.max(0, p22 - k2 * p02);
+    const np11 = (1 - k1) * p11;
+    const np13 = (1 - k1) * p13;
+    const np33 = Math.max(0, p33 - k3 * p13);
+    this.P = [[np00, 0, np02, 0], [0, np11, 0, np13], [np02, 0, np22, 0], [0, np13, 0, np33]];
     return { accepted: true, nis };
   }
 }

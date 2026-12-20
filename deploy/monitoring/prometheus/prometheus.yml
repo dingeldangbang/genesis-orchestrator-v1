@@ -18,6 +18,11 @@ scrape_configs:
       - targets: ["host.docker.internal:5000"]
     metrics_path: /api/metrics
 
+  - job_name: rollerguard-backend
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+    metrics_path: /metrics
+
   # Selbstüberwachung
   - job_name: prometheus
     static_configs:

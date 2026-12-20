@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import pytest
+import sqlite3
 
 from services.source_manager import SourceManager
 
 
 @pytest.fixture()
-def manager() -> SourceManager:
-    return SourceManager()
+def manager(tmp_path) -> SourceManager:
+    return SourceManager(db_path=str(tmp_path / "rollerguard.db"))
 
 
 async def test_hardware_status_meldet_alle_quellen(manager: SourceManager) -> None:
@@ -36,6 +37,8 @@ async def test_konfigurierte_env_var_schaltet_quelle_frei(
 ) -> None:
     monkeypatch.setenv("WIGLE_API_KEY", "test-key")
     monkeypatch.setenv("OPTIC_ENABLED", "1")
+    monkeypatch.setenv("OPTIC_API_URL", "https://bridge.example/optic")
+    monkeypatch.setenv("OPTIC_API_KEY", "test-key")
     status = manager.hardware_status()
     assert status["wigle"]["available"] is True
     assert status["wigle"]["reason"] == "konfiguriert"
@@ -65,6 +68,16 @@ async def test_scan_all_meldet_nicht_konfigurierte_quellen_eksplizit(
     results = await manager.scan_all("AA:BB:CC:DD:EE:FF")
     assert "nicht konfiguriert" in results["findmy-apple"]["detail"]
     assert "Quelle aktiv" in results["ble"]["detail"]
+
+
+async def test_scan_reads_real_latest_mqtt_sighting(manager: SourceManager, tmp_path) -> None:
+    with sqlite3.connect(manager.db_path) as conn:
+        conn.execute("CREATE TABLE sightings (node_id TEXT, mac TEXT, rssi INTEGER, lat REAL, lng REAL, ts INTEGER, received_at INTEGER)")
+        conn.executemany("INSERT INTO sightings VALUES (?,?,?,?,?,?,?)", [("node-old","aa:bb:cc:dd:ee:ff",-80,1,2,10,100),("node-new","AA:BB:CC:DD:EE:FF",-50,3,4,11,200)])
+    result = await manager.scan_all("aa:bb:cc:dd:ee:ff")
+    assert result["ble"]["found"] is True
+    assert result["ble"]["node_id"] == "node-new"
+    assert result["ble"]["rssi"] == -50
 
 
 async def test_aktionen_ohne_gerteverbindung_fehlermeldung(manager: SourceManager) -> None:

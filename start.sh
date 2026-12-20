@@ -1,100 +1,35 @@
-#!/bin/bash
-# DinGelSchwinG NEXUS-BUILDER – Reproduzierbarer Start
-#
-# Startet alle Plattform-Dienste (Auth :5000, PTY :8765, Discovery :8766,
-# Status :8767) mit PID-/Log-Dateien. `./start.sh stop` beendet sie,
-# `./start.sh status` zeigt den Zustand.
-set -e
-cd "$(dirname "$0")"
-
-VENV=".gui-venv"
-PIDDIR=".pids"
-LOGDIR=".logs"
-mkdir -p "$PIDDIR" "$LOGDIR"
-
-export SECRET_KEY="${SECRET_KEY:-$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
-export AUTH_PORT="${AUTH_PORT:-5000}"
-export PTY_PORT="${PTY_PORT:-8765}"
-export DISCOVERY_PORT="${DISCOVERY_PORT:-8766}"
-export STATUS_PORT="${STATUS_PORT:-8767}"
-
-ensure_venv() {
-  if [ ! -x "$VENV/bin/python" ]; then
-    echo "→ Anlege virtuelle Umgebung …"
-    python3 -m venv "$VENV"
-    "$VENV/bin/pip" install --quiet --upgrade pip
-    "$VENV/bin/pip" install --quiet -r server/requirements.txt
-  fi
-}
-
-ensure_frontend() {
-  if [ ! -d "node_modules" ]; then
-    echo "→ npm ci …"
-    npm ci
-  fi
-}
-
-start_service() {
-  local name="$1" script="$2"
-  local pidfile="$PIDDIR/$name.pid"
-  if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-    echo "  · $name läuft bereits (PID $(cat "$pidfile"))"
-    return 0
-  fi
-  "$VENV/bin/python" "server/$script" > "$LOGDIR/$name.log" 2>&1 &
-  echo $! > "$pidfile"
-  echo "  ✓ $name gestartet (PID $(cat "$pidfile"), Log: $LOGDIR/$name.log)"
-}
-
-stop_all() {
-  for pidfile in "$PIDDIR"/*.pid; do
-    [ -f "$pidfile" ] || continue
-    local pid
-    pid="$(cat "$pidfile")"
-    if kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" 2>/dev/null || true
-      echo "  ✗ gestoppt (PID $pid)"
-    fi
-    rm -f "$pidfile"
-  done
-  echo "Alle Dienste gestoppt."
-}
-
-case "${1:-start}" in
-  start)
-    ensure_venv
-    ensure_frontend
-    start_service auth app.py
-    start_service pty pty_bridge.py
-    start_service discovery discovery.py
-    start_service status status_board.py
-    sleep 1
-    echo ""
-    echo "Plattform läuft:"
-    echo "  Auth      → http://127.0.0.1:$AUTH_PORT  (Login: admin/admin, dev/dev, service/service, operator/operator)"
-    echo "  PTY       → ws://127.0.0.1:$PTY_PORT/ws/terminal?token=<JWT>"
-    echo "  Discovery → ws://127.0.0.1:$DISCOVERY_PORT/ws/discovery?token=<JWT>"
-    echo "  Status    → ws://127.0.0.1:$STATUS_PORT/ws/status?token=<JWT>"
-    echo ""
-    echo "Frontend (separat): npm run dev  → http://localhost:5173  (proxied /api → Plattform)"
-    ;;
-  stop)
-    stop_all
-    ;;
-  status)
-    for pidfile in "$PIDDIR"/*.pid; do
-      [ -f "$pidfile" ] || continue
-      name="$(basename "$pidfile" .pid)"
-      pid="$(cat "$pidfile")"
-      if kill -0 "$pid" 2>/dev/null; then
-        echo "  ✓ $name (PID $pid)"
-      else
-        echo "  ✗ $name (gestoppt)"
-      fi
+#!/usr/bin/env bash
+# DinGelSchwinG – Genesis Orchestrator v1.13.0 – Startskript
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"; cd "$ROOT"
+PIDDIR="$ROOT/.pids"; LOGDIR="$ROOT/.logs"; VENV="$ROOT/.gui-venv"; PY="$VENV/bin/python"
+if [ "${1:-}" = stop ]; then
+  if [ -d "$PIDDIR" ]; then
+    for pf in "$PIDDIR"/*.pid; do
+      [ -f "$pf" ] || continue
+      PID="$(cat "$pf")"
+      if kill -0 "$PID" 2>/dev/null; then kill "$PID" 2>/dev/null || true; echo "Gestoppt: $(basename "$pf" .pid) (PID $PID)"; fi
+      rm -f "$pf"
     done
-    ;;
-  *)
-    echo "Usage: ./start.sh [start|stop|status]"
-    exit 1
-    ;;
-esac
+  fi
+  exit 0
+fi
+if [ -f "$ROOT/deploy/.env" ]; then set -a; . "$ROOT/deploy/.env"; set +a; fi
+if [ -z "${SECRET_KEY:-}" ] || [ "${#SECRET_KEY}" -lt 32 ]; then
+  echo "FEHLER: SECRET_KEY fehlt oder ist < 32 Zeichen. Kopiere deploy/.env.example und setze ein Secret." >&2; exit 1
+fi
+if [ "${1:-}" = --docker ]; then docker compose --env-file deploy/.env up -d --build; echo "✅ Docker-Stack gestartet."; exit 0; fi
+mkdir -p "$PIDDIR" "$LOGDIR"
+if [ ! -x "$PY" ]; then python3 -m venv "$VENV"; "$VENV/bin/pip" install --upgrade pip; "$VENV/bin/pip" install -r server/requirements.txt; fi
+start_svc() {
+  local name="$1"; shift; local pidfile="$PIDDIR/${name}.pid"
+  if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then echo "Läuft bereits: $name (PID $(cat "$pidfile"))"; return; fi
+  nohup "$@" >"$LOGDIR/${name}.log" 2>&1 & echo $! >"$pidfile"
+  echo "Gestartet: $name (PID $!, Log: .logs/${name}.log)"
+}
+start_svc auth "$PY" server/app.py
+start_svc pty_bridge "$PY" server/pty_bridge.py
+start_svc discovery "$PY" server/discovery.py
+start_svc status_board "$PY" server/status_board.py
+if [ -d node_modules ] && [ -d dist ]; then start_svc frontend npm run preview -- --host 0.0.0.0 --port 4173; else echo "Hinweis: npm ci && npm run build für das Frontend ausführen."; fi
+echo "✅ Plattform-Dienste gestartet. Logs: make logs · Stop: ./start.sh stop"

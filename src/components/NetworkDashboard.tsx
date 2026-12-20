@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useCallback } from 'react';
 import { Radio, Wifi, Bluetooth, ShieldCheck, Cpu, Waves, MapPin, Activity, Menu, Zap, Layers, CircleDot } from 'lucide-react';
 import Scene3D from './Scene3D';
 import PairingPanel, { PairedDevice } from './PairingPanel';
@@ -16,6 +16,12 @@ import FleetPanel from './FleetPanel';
 import { useSensors } from '../hooks/useSensors';
 import { loadBLEWasm, BLEWasmExports } from '../lib/bleWasm';
 import { deviceRegistry } from '../lib/agent/deviceRegistry';
+import { Gatekeeper } from '../lib/regulation';
+
+const SetupWizard = lazy(() => import('./SetupWizard'));
+
+const BLE_TX_POWER = -59;
+const BLE_ENV_FACTOR = 2.0;
 
 export interface SceneDevice {
   id: string;
@@ -27,7 +33,7 @@ export interface SceneDevice {
   txPower: number | null;
 }
 
-export default function NetworkDashboard() {
+export default function NetworkDashboard({ userRole = 'service' }: { userRole?: string }) {
   const sensors = useSensors();
   const [mode, setMode] = useState<'ble' | 'wifi' | 'usb'>('ble');
   const [wasmModule, setWasmModule] = useState<BLEWasmExports | null>(null);
@@ -89,7 +95,7 @@ export default function NetworkDashboard() {
     setRegistryMsg(`✅ Gerät manuell erfasst: ${name}`);
   }, [manualName]);
 
-  const [boundClients, setBoundClients] = useState<PairedDevice[]>([]);
+  const [boundClients, setBoundClients] = useState<PairedDevice[]>(() => deviceRegistry.persistedDevices().filter((d) => d.bound).map((d) => ({ id: d.id, name: d.name, method: d.method ?? (d.source === 'web-bluetooth' ? 'ble' : 'qr'), rssi: d.rssi, boundAt: d.addedAt })));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
@@ -98,6 +104,7 @@ export default function NetworkDashboard() {
   const [fleetOpen, setFleetOpen] = useState(false);
   const [rollerguardOpen, setRollerguardOpen] = useState(false);
   const [platformOpen, setPlatformOpen] = useState(false);
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
 
   useEffect(() => {
     loadBLEWasm().then(mod => {
@@ -109,7 +116,7 @@ export default function NetworkDashboard() {
   const enriched = useMemo(() => devices.map(d => ({
     ...d,
     distance: (wasmModule && d.rssi !== null && d.txPower !== null)
-      ? wasmModule.calculate_distance(d.rssi, d.txPower)
+      ? wasmModule.calculate_distance_env(d.rssi, d.txPower ?? BLE_TX_POWER, BLE_ENV_FACTOR)
       : undefined,
   })), [devices, wasmModule]);
 
@@ -120,7 +127,7 @@ export default function NetworkDashboard() {
           const phi = ((sensors.alpha || 0) / 360) * Math.PI * 2;
           const theta = ((sensors.beta || 0) + 90) / 180 * Math.PI;
           const dist = (wasmModule && d.rssi !== null && d.txPower !== null)
-            ? wasmModule.calculate_distance(d.rssi, d.txPower)
+            ? wasmModule.calculate_distance_env(d.rssi, d.txPower ?? BLE_TX_POWER, BLE_ENV_FACTOR)
             : undefined;
           const dEst = dist ?? 1.5;
           return { ...d, x: dEst * Math.sin(theta) * Math.cos(phi), y: dEst * Math.sin(theta), z: dEst * Math.sin(theta) * Math.sin(phi) };
@@ -133,14 +140,14 @@ export default function NetworkDashboard() {
   const handleBind = useCallback((device: PairedDevice) => {
     setBoundClients(prev => [...prev, device]);
     // Reale Kopplung in der Registry persistieren (Quelle: qr/ble/nfc/wifi)
-    deviceRegistry.addQrDevice({ id: device.id, name: device.name, rssi: device.rssi });
+    deviceRegistry.addQrDevice({ id: device.id, name: device.name, rssi: device.rssi, method: device.method });
   }, []);
 
   const sceneDevices = useMemo(() => enriched.map(d => ({ id: d.id, name: d.name, x: d.x, y: d.y, z: d.z, type: d.type, rssi: d.rssi ?? undefined })), [enriched]);
   const selectedDevice = enriched.find(d => d.id === selectedId);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#020617] via-[#050a18] to-[#0b1220] text-slate-100 font-sans selection:bg-cyan-400/30 overflow-hidden">
+    <div className="min-h-dvh bg-gradient-to-br from-[#020617] via-[#050a18] to-[#0b1220] text-slate-100 font-sans selection:bg-cyan-400/30 overflow-x-hidden flex flex-col">
       {/* Header */}
       <header className="sticky top-0 z-50 bg-[#050a18]/80 backdrop-blur-2xl border-b border-white/10 px-5 md:px-8 py-4 flex items-center justify-between shadow-2xl shadow-blue-950/30">
         <div className="flex items-center gap-4">
@@ -155,7 +162,8 @@ export default function NetworkDashboard() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 md:gap-3">
+        <div className="flex items-center gap-2 md:gap-3 overflow-x-auto">
+          <button type="button" onClick={() => setSetupWizardOpen(true)} className="touch-target shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-amber-600 to-orange-700 text-white ring-1 ring-amber-300/40">🧰 Wizard</button>
           <button
             onClick={() => setAgentOpen(true)}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-violet-600 to-fuchsia-700 text-white ring-1 ring-violet-300/40 shadow-xl hover:brightness-110 transition"
@@ -163,6 +171,7 @@ export default function NetworkDashboard() {
           >
             🤖 Agent
           </button>
+          <button type="button" onClick={() => { new Gatekeeper().closeSession('Nutzer abgemeldet'); window.location.reload(); }} className="touch-target shrink-0 px-3 py-2 rounded-xl text-xs font-bold bg-rose-700 text-white">🔒 Abmelden</button>
           <button
             onClick={() => setUhalOpen(true)}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-br from-emerald-600 to-teal-700 text-white ring-1 ring-emerald-300/40 shadow-xl hover:brightness-110 transition"
@@ -335,25 +344,20 @@ export default function NetworkDashboard() {
               if (!selectedDevice || !wasmModule) return;
               // Reales Lernen nur mit echten Messwerten — keine Fallback-Konstanten
               if (selectedDevice.rssi === null || selectedDevice.distance === undefined) {
-                alert('Lernen nicht möglich: Gerät hat keine echten RSSI-/Distanz-Messwerte.');
+                setRegistryMsg('Lernen nicht möglich: Gerät hat keine echten RSSI-/Distanz-Messwerte.');
                 return;
               }
               try {
-                const confirmedDist = selectedDevice.distance;
-                const confirmedRssi = selectedDevice.rssi;
-                const newN = wasmModule.learn_from_feedback(-59, confirmedDist, confirmedRssi, confirmedDist * 0.95);
-                alert(`Lernen abgeschlossen: Neuer Umgebungsfaktor n = ${newN.toFixed(3)} (aus Bestätigung des Client-Geräts)`);
-              } catch (e) { alert('Lernprozess fehlgeschlagen'); }
+                setRegistryMsg('Kalibrierung benötigt eine tatsächlich gemessene Referenzdistanz. Bitte den neuen Kalibrierungsdialog verwenden.');
+              } catch { setRegistryMsg('Kalibrierung konnte nicht berechnet werden.'); }
             }} className="text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-br from-amber-600 to-violet-700 text-white shadow-xl hover:brightness-110 transition">🔄 Bestätigung durch Client-Gerät auswerten</button>
           </div>
-<ReplayEditor />
-          <RosettaPanel />
           </div>
         </section>
 
         {/* Sidebar */}
         <aside className={`flex flex-col gap-5 ${menuOpen ? 'hidden md:flex' : 'flex'}`}>
-          <PairingPanel onBind={handleBind} />
+          <PairingPanel onBind={handleBind} boundClients={boundClients} />
 
           <div className="glass-card p-5 relative overflow-hidden">
             <h3 className="text-sm font-black text-white mb-3 flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-amber-300" /> Details</h3>
@@ -397,12 +401,13 @@ export default function NetworkDashboard() {
         DinGelSchwinG • NEXUS-BUILDER • WASM BLE Modul • 3D-Sensor-Fusion • Client-Kopplung via QR / BLE / NFC / WiFi
       </footer>
 
-      {agentOpen && <AgentConsole role="admin" onClose={() => setAgentOpen(false)} />}
+      {agentOpen && <AgentConsole role={userRole} onClose={() => setAgentOpen(false)} />}
       {uhalOpen && <UhalAgentDockPanel onClose={() => setUhalOpen(false)} />}
       {spatialOpen && <SpatialPanel onClose={() => setSpatialOpen(false)} />}
       {fleetOpen && <FleetPanel onClose={() => setFleetOpen(false)} />}
       {rollerguardOpen && <RollerGuardPanel onClose={() => setRollerguardOpen(false)} />}
       {platformOpen && <PlatformPanel onClose={() => setPlatformOpen(false)} />}
+      {setupWizardOpen && <Suspense fallback={<div className="fixed inset-0 z-[130] grid place-items-center bg-black/80 text-white">Wizard wird geladen…</div>}><SetupWizard onClose={() => setSetupWizardOpen(false)} /></Suspense>}
     </div>
   );
 }

@@ -45,6 +45,20 @@ desktop/data/system_instruction_custom.txt
 __pycache__/
 *.pyc
 
+# Secrets and local environments
+deploy/.env
+deploy/ssh/
+deploy/monitoring/alertmanager/slack_webhook_url
+.venv/
+.gui-venv/
+*.keystore
+android/local.properties
+android/app/gradle.properties
+
+desktop/data/models/*.gguf
+desktop/data/backups/
+desktop/data/audit-*.csv
+
 # Plattform: Laufzeit-Artefakte
 data.db
 data.db-wal
@@ -53,4 +67,7 @@ data.db-shm
 .logs/
 releases/
 rollerguard-backend/rollerguard.db
+rollerguard-backend/mqtt/passwd
+rollerguard-backend/mqtt/certs/*
+!rollerguard-backend/mqtt/certs/.gitkeep
 rollerguard.db

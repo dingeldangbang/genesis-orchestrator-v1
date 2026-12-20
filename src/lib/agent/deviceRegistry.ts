@@ -20,6 +20,7 @@ export interface RegistryDevice {
   rssi: number | null;
   txPower: number | null;
   bound: boolean;
+  method?: 'qr' | 'ble' | 'nfc' | 'wifi';
   addedAt: string;
   lastSeen: string;
 }
@@ -160,7 +161,7 @@ export class DeviceRegistry {
   }
 
   /** Echte QR-Kopplung (Inhalt des QR-Codes wird zur Geräte-ID). */
-  addQrDevice(input: { id: string; name: string; rssi: number | null }): RegistryDevice {
+  addQrDevice(input: { id: string; name: string; rssi: number | null; method?: 'qr' | 'ble' | 'nfc' | 'wifi' }): RegistryDevice {
     const now = new Date().toISOString();
     const device: RegistryDevice = {
       id: input.id,
@@ -169,6 +170,7 @@ export class DeviceRegistry {
       rssi: input.rssi,
       txPower: null,
       bound: true,
+      method: input.method ?? 'qr',
       addedAt: now,
       lastSeen: now,
     };

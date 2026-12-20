@@ -47,7 +47,13 @@ def start_all() -> None:
         "PTY_PORT": str(PTY_PORT),
         "DISCOVERY_PORT": str(DISC_PORT),
         "STATUS_PORT": str(STATUS_PORT),
+        # Deliberately isolated insecure mock mode for the legacy integration
+        # tests only; production defaults remain FIDO2 + fail-closed.
+        "WEBAUTHN_MODE": "disabled-dev",
+        "ALLOW_DEV_MODE": "1",
     }
+    bootstrap = """import sys; sys.path.insert(0, r'%s'); from common import init_db, db_exec, now_iso; from argon2 import PasswordHasher; init_db(); [(db_exec('INSERT OR REPLACE INTO users(email,name,role,password_hash,enabled,created_at) VALUES(?,?,?,?,1,?)', (n+'@dingelschwinng.local', n.title(), r, PasswordHasher().hash(n), now_iso()))) for n,r in [('admin','L5'),('dev','L3'),('service','L2'),('operator','L1'),('rate','L1')]]""" % SERVER_DIR
+    subprocess.run([PY, "-c", bootstrap], env=env, check=True)
     for script in ("app.py", "pty_bridge.py", "discovery.py", "status_board.py"):
         _processes.append(
             subprocess.Popen([PY, os.path.join(SERVER_DIR, script)],

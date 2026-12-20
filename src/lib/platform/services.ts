@@ -124,8 +124,12 @@ function probeWs(url: string, timeoutMs: number): Promise<{ ok: boolean; latency
     try {
       ws = new WebSocket(url);
       ws.onopen = () => finish(true, 'WebSocket-Verbindung steht');
-      ws.onerror = () => finish(false, 'Verbindung abgelehnt oder blockiert');
-      ws.onclose = () => finish(false, 'Verbindung sofort geschlossen');
+      ws.onerror = () => { /* onclose enthält den Auth-/Kapazitätsstatus */ };
+      ws.onclose = (ev) => {
+        if (ev.code === 1008) finish(true, 'erreichbar (Anmeldung erforderlich)');
+        else if (ev.code === 1013) finish(true, 'erreichbar (aktuell ausgelastet)');
+        else finish(false, `Verbindung geschlossen (Code ${ev.code})`);
+      };
     } catch (e) {
       finish(false, e instanceof Error ? e.message : 'ungültige URL');
     }

@@ -1,8 +1,10 @@
-# DinGelSchwinG NEXUS-BUILDER – Plattform-Dienste (Auth/PTY/Discovery/Status)
-# Versionen gemäß README "Abhängigkeiten" (geprüft & konsistent).
+# DinGelSchwinG – Genesis Orchestrator v1.13.0 (Plattform-Dienste)
 flask==3.0.3
-pyjwt==2.9.0
-websockets>=13.0   # getestet mit 13 (legacy API) und 17.1
-pyserial==3.5
-paramiko==3.5.0
 flask-cors==4.0.1
+pyjwt==2.9.0
+websockets>=13.0,<18.0
+pyserial==3.5
+argon2-cffi>=23.1.0
+paramiko==3.5.0
+# Optional für echtes FIDO2/WebAuthn in Produktion
+fido2>=1.1.2

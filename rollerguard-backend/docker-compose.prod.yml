@@ -1,0 +1,51 @@
+# Production-only MQTT TLS. Prepare mqtt/certs/server.{crt,key} and mqtt/passwd first;
+# see docs/mqtt-tls.md. Never commit private keys or the password database.
+services:
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1883:1883" # loopback-only plaintext maintenance listener
+      - "8883:8883" # TLS listener; public exposure must be firewalled
+    volumes:
+      - ./mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mqtt/certs:/mosquitto/certs:ro
+      - ./mqtt/passwd:/mosquitto/config/passwd:ro
+      - mqtt-prod-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /mosquitto/config/passwd && test -s /mosquitto/certs/server.crt && test -s /mosquitto/certs/server.key"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  backend:
+    build: .
+    image: rollerguard-backend:1.13.0
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY required}
+      ROLLERGUARD_AUTH_REQUIRED: "1"
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS required}
+      MQTT_HOST: mqtt
+      MQTT_PORT: "8883"
+      MQTT_TLS: "1"
+      MQTT_CA_FILE: /mosquitto/certs/ca.crt
+      MQTT_USERNAME: ${MQTT_USERNAME:?MQTT_USERNAME required}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?MQTT_PASSWORD required}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - rg-prod-data:/data
+      - ./mqtt/certs:/mosquitto/certs:ro
+    depends_on:
+      mqtt:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  rg-prod-data:
+  mqtt-prod-data:

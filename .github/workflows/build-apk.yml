@@ -34,6 +34,9 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Install Android API 36
+        run: yes | sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
       - name: Install dependencies
         run: npm ci
 
@@ -43,7 +46,12 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      - name: Unit tests
+        run: npm test
+
       - name: Build web assets
+        env:
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
         run: npm run build
 
       - name: Sync Capacitor
@@ -76,6 +84,19 @@ jobs:
 
       - name: Build Release APK
         run: cd android && ./gradlew assembleRelease --no-daemon
+
+      - name: Smoke-test signatures, target SDK 36 and 16 KB APK alignment
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          RELEASE_APK=android/app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify android/app/build/outputs/apk/debug/app-debug.apk
+          "$BT/apksigner" verify "$RELEASE_APK"
+          BADGING="$("$BT/aapt" dump badging "$RELEASE_APK")"
+          EXPECTED_PKG="$(node -p "require('./capacitor.config.json').appId")"
+          printf '%s\\n' "$BADGING" | head -1 | grep -Fq "package: name='$EXPECTED_PKG'"
+          printf '%s\\n' "$BADGING" | grep -Fq "targetSdkVersion:'36'"
+          "$BT/zipalign" -v -c -P 16 4 "$RELEASE_APK"
 
       - name: Collect APKs
         run: |

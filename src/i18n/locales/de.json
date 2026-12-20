@@ -2,7 +2,10 @@
   "app": {
     "title": "DinGelSchwinG – Agent Console",
     "offline": "Offline – Zwischengespeicherte Daten",
-    "language": "Sprache"
+    "language": "Sprache",
+    "logout": "Abmelden",
+    "check": "Prüfen",
+    "reload": "App neu laden"
   },
   "common": {
     "save": "Speichern",
@@ -13,5 +16,32 @@
     "delete": "Löschen",
     "edit": "Bearbeiten",
     "close": "Schließen"
+  },
+  "nav": {
+    "agent": "Agent",
+    "workshop": "Werkstatt",
+    "spatial": "3D-Raum",
+    "fleet": "Flotte",
+    "tracking": "Ortung",
+    "services": "Dienste"
+  },
+  "health": {
+    "title": "System-Check",
+    "checking": "Prüfe dein Gerät…",
+    "allOk": "Alles bereit!",
+    "copyReport": "Bericht kopieren",
+    "copied": "Kopiert",
+    "retry": "Erneut prüfen"
+  },
+  "setup": {
+    "welcome": "Willkommen bei DinGelSchwinG",
+    "subtitle": "In 3 kurzen Schritten sicher einsatzbereit.",
+    "stepLocation": "1. Ort",
+    "stepDevice": "2. Gerät",
+    "stepQuiz": "3. Test",
+    "stepStart": "4. Start",
+    "next": "Weiter",
+    "change": "Ändern",
+    "startApp": "Jetzt prüfen & App starten"
   }
 }

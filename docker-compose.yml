@@ -1,84 +1,84 @@
-# DinGelSchwinG NEXUS-BUILDER – Produktion (docker compose)
-#
-#   export SECRET_KEY=$(openssl rand -hex 32)
-#   docker compose up --build
-#
-# Frontend → Vite Preview (:4173) oder eigene Build-Pipeline;
-# NGINX-Reverse-Proxy: deploy/nginx.conf (HSTS + WS-Upgrade).
-
+# DinGelSchwinG – Genesis Orchestrator v1.13.0
 services:
   auth:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
+    build: { context: ., dockerfile: server/Dockerfile }
     command: python server/app.py
     environment:
-      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY setzen: openssl rand -hex 32}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY in deploy/.env setzen}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      WEBAUTHN_MODE: ${WEBAUTHN_MODE:-fido2}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      ALLOW_DEV_MODE: ${ALLOW_DEV_MODE:-0}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       AUTH_PORT: "5000"
       DB_PATH: /data/data.db
-    volumes:
-      - platform-data:/data
-    ports:
-      - "5000:5000"
+    volumes: ["platform-data:/data"]
+    ports: ["5000:5000"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/api/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
 
   pty-bridge:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
+    build: { context: ., dockerfile: server/Dockerfile }
     command: python server/pty_bridge.py
     environment:
       SECRET_KEY: ${SECRET_KEY:?}
+      ALLOW_DEV_MODE: ${ALLOW_DEV_MODE:-0}
       PTY_PORT: "8765"
       DB_PATH: /data/data.db
-      SSH_KEY_PATH: /secrets/ssh/id_ed25519
+      SSH_KEY_PATH: ${SSH_KEY_PATH:-/secrets/ssh/id_ed25519}
+      SSH_KNOWN_HOSTS: ${SSH_KNOWN_HOSTS:-/secrets/ssh/known_hosts}
+      SSH_STRICT_HOST_KEY: ${SSH_STRICT_HOST_KEY:-1}
     volumes:
       - platform-data:/data
-      - ./deploy/ssh:/secrets/ssh:ro   # optionale SSH-Keys (nicht versioniert)
-      - /dev:/dev                       # serielle Geräte (ttyACM*)
-    ports:
-      - "8765:8765"
+      - ./deploy/ssh:/secrets/ssh:ro
+      - /dev:/dev
+    ports: ["8765:8765"]
+    depends_on:
+      auth: { condition: service_healthy }
     restart: unless-stopped
 
   discovery:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
+    build: { context: ., dockerfile: server/Dockerfile }
     command: python server/discovery.py
     environment:
       SECRET_KEY: ${SECRET_KEY:?}
+      ALLOW_DEV_MODE: ${ALLOW_DEV_MODE:-0}
       DISCOVERY_PORT: "8766"
       DB_PATH: /data/data.db
-    # mDNS/BLE brauchen Host-Netzwerk (Hinweis README: ggf. Port-Konflikt prüfen)
     network_mode: host
-    volumes:
-      - platform-data:/data
-      - /dev:/dev
+    volumes: ["platform-data:/data", "/dev:/dev"]
+    depends_on:
+      auth: { condition: service_healthy }
     restart: unless-stopped
 
   status:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
+    build: { context: ., dockerfile: server/Dockerfile }
     command: python server/status_board.py
     environment:
       SECRET_KEY: ${SECRET_KEY:?}
+      ALLOW_DEV_MODE: ${ALLOW_DEV_MODE:-0}
       STATUS_PORT: "8767"
       DB_PATH: /data/data.db
-    volumes:
-      - platform-data:/data
-    ports:
-      - "8767:8767"
+    volumes: ["platform-data:/data"]
+    ports: ["8767:8767"]
+    depends_on:
+      auth: { condition: service_healthy }
     restart: unless-stopped
 
   frontend:
     image: node:20-alpine
     working_dir: /app
-    volumes:
-      - .:/app
+    environment:
+      VITE_API_BASE: ${VITE_API_BASE:-}
+    volumes: [".:/app"]
     command: sh -c "npm ci --no-audit && npm run build && npm run preview -- --host 0.0.0.0 --port 4173"
-    ports:
-      - "4173:4173"
+    ports: ["4173:4173"]
     restart: unless-stopped
 
 volumes:
