@@ -25,7 +25,7 @@ export async function revokeAuthToken(base: string): Promise<boolean> {
 }
 
 export async function loginAgainstGateway(base: string, email: string, password: string): Promise<{ ok: boolean; token?: string; role?: string; error?: string }> {
-  const url = base.trim() ? `${base.trim().replace(/\/+$/, '')}/api/logout` : '/api/logout';
+  const url = base.trim() ? `${base.trim().replace(/\/+$/, '')}/api/login` : '/api/login';
   try {
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), password }), cache: 'no-store' });
     const data = await response.json().catch(() => ({})) as { token?: string; message?: string; user?: { role?: string } };

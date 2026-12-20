@@ -1,0 +1,179 @@
+name: CI
+
+permissions:
+  contents: read
+
+# Läuft bei jedem Push auf main und in jedem PR — ergänzt „Build APK“
+# (build-apk.yml) um die vollständige Test-Matrix:
+#   Frontend (Lint/Types/Vitest) · Plattform-Backend · Desktop-Konsole
+#   RollerGuard-Backend (pytest) · wasm-ble (Rust→WASM) · Config-Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  frontend-tests:
+    name: Frontend (Lint · Types · Vitest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+  e2e-tests:
+    name: Browser E2E (Playwright · Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser E2E
+        run: npm run test:e2e
+
+  server-tests:
+    name: Plattform-Backend (suite · stress · chain)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r server/requirements.txt
+
+      - name: Funktionale Suite (23 Checks)
+        run: python tests/suite.py
+
+      - name: Stress-Test (800 Requests, WS-Stürme)
+        run: python tests/stress.py
+
+      - name: Aktionsketten-Verifikation (56 Checks)
+        run: python tests/chain.py
+
+  desktop-tests:
+    name: Desktop-Konsole (unittest, headless)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies (headless, ohne GUI-Pakete)
+        run: pip install websocket-client
+
+      - name: Unit tests
+        run: python -m unittest discover -s desktop/tests -v
+
+  rollerguard-tests:
+    name: RollerGuard-Backend (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies (inkl. Test-Stack)
+        run: pip install -r rollerguard-backend/requirements-dev.txt
+
+      - name: Pytest (Quellen, Lernen, API, Agent)
+        run: python -m pytest
+        working-directory: rollerguard-backend
+
+  wasm-ble-build:
+    name: wasm-ble (Rust → WebAssembly)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust (wasm32-unknown-unknown)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --version 0.15.2 --locked
+
+      - name: Build (web-Target → public/wasm)
+        run: cd wasm-ble && wasm-pack build --target web --out-dir ../public/wasm
+
+      - name: Upload WASM-Artefakt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-ble-module
+          path: public/wasm/
+          if-no-files-found: error
+
+  config-check:
+    name: Deploy- & Monitoring-Configs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Docker Compose-Dateien validieren
+        env:
+          SECRET_KEY: ci-dummy-secret-key-min-32-characters-long
+          GRAFANA_ADMIN_PASSWORD: ci-dummy-grafana-password
+        run: |
+          touch deploy/monitoring/alertmanager/slack_webhook_url
+          trap 'rm -f deploy/monitoring/alertmanager/slack_webhook_url' EXIT
+          docker compose -f docker-compose.yml config -q
+          docker compose -f deploy/monitoring/docker-compose.monitoring.yml config -q
+          docker compose -f rollerguard-backend/docker-compose.yml config -q
+          docker compose -f rollerguard-backend/mqtt/docker-compose.yml config -q
+
+      - name: Prometheus-Config & Alert-Regeln prüfen (promtool)
+        run: |
+          curl -sSL https://github.com/prometheus/prometheus/releases/download/v2.53.1/prometheus-2.53.1.linux-amd64.tar.gz \
+            | tar xz --strip-components=1 prometheus-2.53.1.linux-amd64/promtool
+          ./promtool check config deploy/monitoring/prometheus/prometheus.yml
+          ./promtool check rules deploy/monitoring/prometheus/alert-rules.yml

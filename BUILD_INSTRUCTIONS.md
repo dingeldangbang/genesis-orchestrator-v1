@@ -4,12 +4,12 @@ For non-technical Android installation, see [INSTALL_LAIEN.md](INSTALL_LAIEN.md)
 
 ## Prerequisites
 
-✅ **Required Software:**
-- Node.js 18+ & npm
-- Java Development Kit (JDK) 17 (Gradle 8)
-- Android SDK (API 34+)
-- Android Build Tools 34.0.0+
-- Gradle 8.0+
+**Required Software (matching the verified CI configuration):**
+- Node.js 24 & npm
+- Java Development Kit (JDK) 17
+- Android SDK Platform 36 and Build Tools 36.0.0
+- Gradle 8.13 via the checked-in wrapper (`android/gradlew`)
+- Android Gradle Plugin 8.11.0 (declared in `android/build.gradle`)
 
 ✅ **For Release Builds:**
 - Keystore file for signing
@@ -19,37 +19,28 @@ For non-technical Android installation, see [INSTALL_LAIEN.md](INSTALL_LAIEN.md)
 
 ## 🤖 GitHub Actions – automatischer APK-Build & Release
 
-Das Repository enthält einen CI-Workflow (`.github/workflows/build-apk.yml`),
-der bei jedem Push auf `main`, bei Pull Requests, **bei jedem neuen Release**
-(sowie manuell über *Actions → Build APK → Run workflow*) die APKs
-automatisch baut:
+Der aktive APK-Workflow (`.github/workflows/build-apk.yml`) läuft bei Pushes
+auf `main`, Pull Requests gegen `main`, manueller Auslösung sowie beim
+**Veröffentlichen eines GitHub Releases**. Tag-Pushes allein lösen keinen Lauf
+aus. Jeder erfolgreiche Lauf lädt Debug- und Release-APK als Actions-Artifact
+`DinGelSchwinG-APK` hoch.
 
-**Was der Workflow macht:**
-1. Installiert Node.js, JDK 17 und das Android SDK
-2. `npm ci` → `npm run lint` → `npm run type-check` → `npm run build`
-3. `npx cap sync android` (die Android-Plattform ist versioniert, `android/`)
-4. Bestimmt die App-Version (Release-Tag → Push-Tag → `package.json`) und
-   leitet `versionCode` aus `MAJOR.MINOR.PATCH` ab
-5. Baut **Debug-APK** und **Release-APK**
-6. Lädt beide APKs als **Artifact** hoch
+Der Workflow wählt bei einem Release-Event die Version aus dem Tag, ansonsten
+die Version in `package.json`. Der Android-`versionCode` wird konsistent als
+`MAJOR × 1.000.000 + MINOR × 1.000 + PATCH` abgeleitet (MINOR/PATCH jeweils
+unter 1000; Obergrenze 2.100.000.000). Eine Release-Version muss einen reinen
+SemVer-Tag wie `v1.13.0` haben.
 
-**Neues Release → APK wird automatisch angehängt (empfohlener Flow):**
-Jedes neue Release – egal ob über die GitHub-UI (*Releases → Draft a new
-release*), `gh release create` oder per Tag-Push – löst einen Build aus, und
-beide APKs werden **automatisch an das Release angehängt** (ohne Duplikate,
-auch für Releases ohne Tag per Release-ID).
+**Release-Veröffentlichung ist ein expliziter Betreiber-Schritt.** Der Workflow
+erstellt weder Tags noch öffentliche Releases. Erst nachdem ein Release durch
+eine berechtigte Person veröffentlicht wurde, baut der Release-Event die APKs
+und hängt sie an dieses bestehende Release an. Ohne Freigabe bitte kein Release
+und keinen Tag veröffentlichen. Die Release-Anhänge benötigen alle vier
+Keystore-Secrets; ohne vollständig konfigurierte Secrets wird das Release-APK
+mit dem Debug-Schlüssel signiert und ist nicht für den Play Store geeignet.
 
-```bash
-# Variante A: UI oder gh – Release erzeugen, APKs folgen automatisch
-gh release create v1.13.0 --title "v1.13.0" --notes "…"
-
-# Variante B: nur Tag pushen – Workflow erstellt das Release selbst
-git tag v1.13.0
-git push origin v1.13.0
-```
-Hinweis: Bei Variante A + bestehendem Tag kann kurzzeitig ein zweiter
-Workflow-Lauf anstoßen (Release-Event auf denselben Ref). Er erkennt die
-bereits angehängten APKs und bricht früh ab – es entstehen keine Duplikate.
+Pull-Request- und manuelle Builds erzeugen Actions-Artifacts, aber kein
+öffentliches GitHub Release.
 
 **Signiertes Release-APK (optional):**
 Ohne Keystore wird das Release-APK mit dem Debug-Schlüssel signiert
@@ -136,16 +127,23 @@ keytool -genkey -v -keystore android/app/release.keystore \
   -alias moe-agent-key
 ```
 
-### Step 2: Configure Gradle
+### Step 2: Configure signing environment
 
-Create `android/app/gradle.properties`:
+`android/app/build.gradle` reads signing values from environment variables, not
+from `gradle.properties`. Keep the keystore outside version control (the
+repository ignores `*.keystore`) and provide all four values in the shell or in
+your private `deploy/.env` before running `build-release.sh`:
 
-```properties
-storeFile=release.keystore
-storePassword=YOUR_PASSWORD
-keyAlias=moe-agent-key
-keyPassword=YOUR_PASSWORD
+```bash
+export KEYSTORE_PATH=release.keystore  # relative to android/app; file at android/app/release.keystore
+export KEYSTORE_PASSWORD='…'
+export KEY_ALIAS=moe-agent-key
+export KEY_PASSWORD='…'
 ```
+
+Never commit the keystore or passwords. If no keystore variables are provided,
+Gradle deliberately uses the debug signing key; that APK is installable for
+testing but not eligible for Play Store publication.
 
 ### Step 3: Build Release APK
 
