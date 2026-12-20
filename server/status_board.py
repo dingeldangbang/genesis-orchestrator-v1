@@ -83,29 +83,27 @@ async def handler(websocket, path=None):
             await websocket.close(code=1013)
             return
         clients[websocket] = {"id": f"st-{id(websocket)}", "name": user["sub"]}
+        joined_client = dict(clients[websocket])
+        joined_snapshot = [dict(client) for client in clients.values()]
+        existing_clients = [(client, dict(info)) for client, info in clients.items() if client is not websocket]
 
     try:
         await websocket.send(json.dumps({
             "t": "joined",
-            "you": clients[websocket]["id"],
-            "clients": list(clients.values()),
+            "you": joined_client["id"],
+            "clients": joined_snapshot,
         }))
         try:
             await websocket.send(json.dumps({"t": "status", "devices": get_status()}))
         except Exception:  # noqa: BLE001
             pass
         audit(user["sub"], user["role"], "status.join")
-        async with _lock:
-            snapshot = list(clients.values())
-        for other in snapshot:  # Snapshot-Iteration (keine Mutation während Broadcast)
-            if other is clients.get(websocket):
-                continue
-            target = next((c for c in clients if clients[c] is other), None)
-            if target is not None:
-                try:
-                    await target.send(json.dumps({"t": "join", "client": other}))
-                except Exception:  # noqa: BLE001
-                    pass
+        for target, _info in existing_clients:  # immutable snapshot from locked insertion
+            try:
+                await target.send(json.dumps({"t": "join", "client": joined_client}))
+            except Exception:  # noqa: BLE001
+                async with _lock:
+                    clients.pop(target, None)
 
         async for raw in websocket:
             try:
@@ -121,9 +119,10 @@ async def handler(websocket, path=None):
                 pass
     finally:
         async with _lock:
-            clients.pop(websocket, None)
+            departed = clients.pop(websocket, None)
         audit(user["sub"], user["role"], "status.leave")
-        await _broadcast({"t": "leave", "client": {"id": "self", "name": user["sub"]}})
+        if departed is not None:
+            await _broadcast({"t": "leave", "client": departed})
 
 
 async def main():

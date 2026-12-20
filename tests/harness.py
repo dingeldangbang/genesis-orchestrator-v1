@@ -47,6 +47,7 @@ def start_all() -> None:
         "PTY_PORT": str(PTY_PORT),
         "DISCOVERY_PORT": str(DISC_PORT),
         "STATUS_PORT": str(STATUS_PORT),
+        "CORS_ORIGINS": "http://localhost:5173",
         # Deliberately isolated insecure mock mode for the legacy integration
         # tests only; production defaults remain FIDO2 + fail-closed.
         "WEBAUTHN_MODE": "disabled-dev",

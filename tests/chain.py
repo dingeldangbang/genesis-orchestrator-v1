@@ -96,8 +96,8 @@ def js_dependency_chain() -> None:
                "tomllib", "zoneinfo", "multiprocessing", "ctypes", "email", "html", "abc", "weakref",
                "gc", "atexit", "builtins", "__future__", "pprint", "timeit", "codecs", "encodings", "getpass"}
         third = {i for i in imports if i not in std and not i.startswith(("common", "harness"))
-                 and i not in ("agents", "services", "models", "utils", "views", "app", "webauthn_service", "main")}
-        alias = {"websocket": "websocket-client", "paho": "paho-mqtt", "llama_cpp": "llama-cpp-python"}
+                 and i not in ("agents", "services", "models", "utils", "views", "app", "webauthn_service", "token_revocation", "regulation_api", "main")}
+        alias = {"websocket": "websocket-client", "paho": "paho-mqtt", "llama_cpp": "llama-cpp-python", "flask_cors": "flask-cors"}
         for imp in sorted(third):
             pkg_name = alias.get(imp, imp)
             check(f"A. {proj}-Dep {pkg_name} deklariert",

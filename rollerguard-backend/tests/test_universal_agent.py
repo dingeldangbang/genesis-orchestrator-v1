@@ -104,3 +104,22 @@ async def test_log_und_get_logs(agent: UniversalAgent) -> None:
     assert any(entry["message"] == "Test-Eintrag" for entry in logs)
     # Neueste zuerst
     assert logs[0]["message"] == "Test-Eintrag"
+
+
+async def test_comprehensive_search_forwards_context(agent: UniversalAgent) -> None:
+    class StubSourceManager:
+        async def scan_all(self, device_mac, context=None):
+            assert device_mac == "AA:BB"
+            assert context == {"lat": 53.1, "lng": 8.2}
+            return {"ble": {"found": False}}
+    agent.source_manager = StubSourceManager()
+    await agent.comprehensive_search("AA:BB", {"lat": 53.1, "lng": 8.2})
+
+
+async def test_best_result_prefers_reported_accuracy(agent: UniversalAgent) -> None:
+    results = {
+        "wigle": {"found": True, "accuracyM": 80},
+        "ble": {"found": True, "accuracyM": 1},
+    }
+    best = agent._select_best_result(results)
+    assert best is not None and best["source"] == "ble" and best["accuracy"] == 1

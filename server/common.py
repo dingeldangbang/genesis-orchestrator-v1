@@ -18,6 +18,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from contextlib import contextmanager
 
 import jwt
 
@@ -37,6 +38,7 @@ RATE_MAX_HITS = int(os.environ.get("RATE_MAX_HITS", "20"))
 SCAN_MAX_CLIENTS = int(os.environ.get("SCAN_MAX_CLIENTS", "8"))
 STATUS_MAX_CLIENTS = int(os.environ.get("STATUS_MAX_CLIENTS", "16"))
 SSH_KEY_PATH = os.environ.get("SSH_KEY_PATH", os.path.expanduser("~/.ssh/id_ed25519"))
+SSH_KNOWN_HOSTS = os.environ.get("SSH_KNOWN_HOSTS", os.path.expanduser("~/.ssh/known_hosts"))
 
 # Interlock-Whitelist: nur diese USB-VIDs dürfen Terminal-Sessions öffnen.
 # (deckungsgleich mit dem Client-Interlock runSafetyInterlockCheck)
@@ -58,6 +60,7 @@ ACTION_MATRIX = {
     "client.read": "L1",
     "client.create": "L3",
     "client.update": "L3",
+    "client.delete": "L3",
     "client.server": "L4",
     "client.kick": "L4",
     "terminal.serial": "L2",
@@ -67,7 +70,7 @@ ACTION_MATRIX = {
 }
 
 # Kritische Aktionen: zusätzlich WebAuthn-Assertion erforderlich
-CRITICAL_ACTIONS = {"device.delete", "pairing.delete", "client.server", "client.kick"}
+CRITICAL_ACTIONS = {"device.delete", "pairing.delete", "client.delete", "client.server", "client.kick"}
 
 _db_lock = threading.Lock()
 
@@ -144,12 +147,29 @@ def role_allows(role: str, action: str) -> bool:
 
 _rate_buckets: dict[str, list[float]] = {}
 _rate_lock = threading.Lock()
+_rate_last_prune = 0.0
+_RATE_BUCKET_MAX = 10_000
 
 
 def rate_limit(key: str) -> bool:
-    """True = erlaubte Hits verbraucht (ablehnen)."""
+    """True = erlaubte Hits verbraucht (ablehnen); stale keys are periodically pruned."""
+    global _rate_last_prune
     now = time.time()
     with _rate_lock:
+        # Bound memory even if callers send unique client identifiers.
+        if now - _rate_last_prune >= min(RATE_WINDOW, 60):
+            cutoff = now - RATE_WINDOW
+            for old_key, old_hits in list(_rate_buckets.items()):
+                live = [t for t in old_hits if t > cutoff]
+                if live:
+                    _rate_buckets[old_key] = live
+                else:
+                    _rate_buckets.pop(old_key, None)
+            _rate_last_prune = now
+        if key not in _rate_buckets and len(_rate_buckets) >= _RATE_BUCKET_MAX:
+            # Fail closed rather than evicting an active client's bucket (which
+            # would let a high-cardinality attacker reset another client's limit).
+            return True
         hits = [t for t in _rate_buckets.get(key, []) if now - t < RATE_WINDOW]
         if len(hits) >= RATE_MAX_HITS:
             _rate_buckets[key] = hits
@@ -166,6 +186,16 @@ def _connect() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
+
+
+@contextmanager
+def _managed_connection():
+    conn = _connect()
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def hash_password(password: str) -> str:
@@ -194,7 +224,7 @@ def get_user(email: str) -> dict | None:
 
 
 def init_db() -> None:
-    with _db_lock, _connect() as conn:
+    with _db_lock, _managed_connection() as conn:
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -234,13 +264,13 @@ def init_db() -> None:
 
 
 def db_query(sql: str, args: tuple = ()) -> list[dict]:
-    with _db_lock, _connect() as conn:
+    with _db_lock, _managed_connection() as conn:
         rows = conn.execute(sql, args).fetchall()
         return [dict(r) for r in rows]
 
 
 def db_exec(sql: str, args: tuple = ()) -> None:
-    with _db_lock, _connect() as conn:
+    with _db_lock, _managed_connection() as conn:
         conn.execute(sql, args)
 
 
@@ -271,7 +301,7 @@ def get_status() -> dict:
 def audit(actor: str, role: str, action: str, target: str = "", detail: str = "",
           trace_id: str | None = None) -> str:
     tid = trace_id or gen_id("trace")
-    with _db_lock, _connect() as conn:
+    with _db_lock, _managed_connection() as conn:
         row = conn.execute("SELECT id FROM audit WHERE trace_id=? ORDER BY rowid DESC LIMIT 1", (tid,)).fetchone()
         audit_id = gen_id("audit")
         conn.execute(

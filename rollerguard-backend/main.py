@@ -6,6 +6,7 @@ verfügbaren Quellen für die aktiven Whitelist-Geräte.
 """
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 import os
 import time
 
@@ -24,8 +25,24 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
 AUTH_REQUIRED = os.environ.get("ROLLERGUARD_AUTH_REQUIRED", "1") == "1"
 ROLE_RANK = {"L0": 0, "L1": 1, "L2": 2, "L3": 3, "L4": 4, "L5": 5}
 HIGH_RISK_ACTIONS = {"motor_off", "battery_disconnect"}
-app = FastAPI(title="RollerGuard Pro API", version="1.13.0")
 agent = UniversalAgent()
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if AUTH_REQUIRED and len(SECRET_KEY) < 32:
+        raise RuntimeError("SECRET_KEY fehlt (< 32 Zeichen); Auth bleibt fail-closed.")
+    task = asyncio.create_task(agent.run_background_loop())
+    logging.info("RollerGuard Agent started")
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+app = FastAPI(title="RollerGuard Pro API", version="1.13.0", lifespan=lifespan)
 
 
 def _verify_jwt(token: str | None) -> dict | None:
@@ -70,18 +87,9 @@ if _cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=_cors_origins,
-        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
-
-
-@app.on_event("startup")
-async def startup_event() -> None:
-    """Agent startet beim Server-Start (echter Hintergrund-Loop)."""
-    if AUTH_REQUIRED and len(SECRET_KEY) < 32:
-        raise RuntimeError("SECRET_KEY fehlt (< 32 Zeichen); Auth bleibt fail-closed.")
-    asyncio.create_task(agent.run_background_loop())
-    logging.info("RollerGuard Agent started")
 
 
 @app.get("/health")
@@ -125,7 +133,7 @@ async def execute_action(action: DeviceAction, user: dict = Depends(require_role
         raise HTTPException(status_code=403, detail=f"RBAC_DENIED: {action.type} erfordert Rolle L3")
     """Führt eine Aktion auf dem Zielgerät aus (nur mit Freigabe)."""
     result = await agent.execute_action(action)
-    await agent.log_action(action.dict(), result)
+    await agent.log_action(action.model_dump(), result)
     return result
 
 

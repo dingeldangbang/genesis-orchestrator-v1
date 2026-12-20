@@ -17,9 +17,10 @@ paths:
         '503': { description: Dienst beeinträchtigt }
   /api/metrics:
     get:
-      security: []
+      description: Prometheus-Textformat; erfordert Bearer-JWT (L1+).
       responses:
         '200': { description: Prometheus-Textformat }
+        '401': { description: Authentifizierung erforderlich }
   /api/login:
     post:
       security: []
@@ -37,6 +38,12 @@ paths:
         '200': { description: JWT-Sitzung }
         '401': { description: Zugangsdaten ungültig }
         '429': { description: Rate-Limit erreicht }
+  /api/logout:
+    post:
+      description: Widerruft das aktuelle JWT-jti serverseitig.
+      responses:
+        '200': { description: Sitzung widerrufen }
+        '401': { description: Sitzung ungültig }
   /api/devices:
     get:
       responses:
@@ -86,16 +93,69 @@ paths:
                 client_id: { type: string }
       responses:
         '201': { description: Pairing erstellt }
-  /api/pairings/{id}/sync:
-    post:
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      responses:
-        '200': { description: Synchronisiert }
   /api/clients/register:
     post:
+      description: Registriert einen Client; benötigt client.create (L3+).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 200 }
+                role: { type: string, enum: [L0, L1, L2, L3, L4, L5] }
       responses:
-        '200': { description: Client registriert }
+        '201': { description: Client registriert }
+        '400': { description: Ungültige Eingabe }
+  /api/clients/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      description: Löscht Client und Pairings nach WebAuthn-Bestätigung.
+      responses:
+        '200': { description: Client gelöscht }
+        '403': { description: Nicht erlaubt oder WebAuthn fehlt }
+        '404': { description: Client nicht gefunden }
+  /api/clients/{id}/server:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      description: Setzt Client als Server; kritisch, L4+ und WebAuthn.
+      responses:
+        '200': { description: Client aktualisiert }
+        '403': { description: Nicht erlaubt oder WebAuthn fehlt }
+        '404': { description: Client nicht gefunden }
+  /api/regulation/status:
+    get:
+      responses:
+        '200': { description: Serverkonfiguration und eigener Bindungsstatus }
+  /api/regulation/premises:
+    post:
+      description: Konfiguriert das Gelände (client.server, L4+).
+      responses:
+        '200': { description: Betriebsgelände gespeichert }
+        '400': { description: Ungültige Eingabe }
+        '403': { description: Rolle nicht ausreichend }
+  /api/regulation/verify:
+    post:
+      description: Prüft client-gemeldete Position; keine manipulationssichere Standortattestierung.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng, accuracyM]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+                accuracyM: { type: number, minimum: 0 }
+      responses:
+        '200': { description: Position und Unsicherheitsradius innerhalb des Geländes }
+        '400': { description: Position ungültig }
+        '403': { description: Gelände fehlt oder Position außerhalb/unsicher }
   /api/webauthn/challenge:
     post:
       responses:
